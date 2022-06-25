@@ -33,10 +33,14 @@
  * This variable is used to estimate the altitude for a given pressure
  * by comparing it with the sea level pressure. This example uses the default value,
  * but for accurate results, replace the value with the current sea level pressure at your location. */
-#define SEALEVELPRESSURE_HPA (1015.2)
+#define SEALEVELPRESSURE_HPA    (1015.2)
 
 // IO pins
 // #define STATUS_LED   2 // Can't use if I2C is enabled
 #define ONE_WIRE_BUS 3
+
+DeviceAddress upper_water_thermometer = {0x28, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01};
+DeviceAddress bottom_water_thermometer = {0x28, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02};
+DeviceAddress inside_thermometer = {0x28, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03};
 
 #endif // _DEF_H_
