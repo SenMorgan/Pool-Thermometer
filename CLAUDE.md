@@ -1,0 +1,42 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Battery-powered pool thermometer for Home Assistant: ESP8266 (ESP-01, 1 MB flash, Arduino framework) that reads two DS18B20 water probes and a BME280 (air temp/humidity/pressure), measures its own supply voltage, and publishes everything over MQTT. It also drives a light output that can be toggled from Home Assistant. Deep sleep between readings keeps battery use low.
+
+## Commands (PlatformIO)
+
+There are two environments in [platformio.ini](platformio.ini) that build the same firmware and differ only in how it is uploaded:
+
+- `pio run -e esp01_1m_USB` — build
+- `pio run -e esp01_1m_USB -t upload` — flash over USB serial (COM8, 512000 baud, `dout` flash mode)
+- `pio run -e esp01_1m_OTA -t upload` — flash over the network via ArduinoOTA to host `Pool-Thermometer`. The board is only reachable while it is awake, so OTA works when sleep mode is disabled (see below).
+- `pio device monitor -e esp01_1m_USB` — serial monitor at 115200. The firmware has no Serial output, because GPIO1/GPIO3 (TX/RX) are used for OneWire and the light.
+
+There are no tests (`test/` holds only the PlatformIO template README) and no linter config.
+
+## Layout
+
+- [src/main.cpp](src/main.cpp) — all firmware logic.
+- [lib/defs/def.h](lib/defs/def.h) — MQTT topics, timing constants, VCC calibration, pin assignments, and the hard-coded DS18B20 ROM addresses. It *defines* (not just declares) the `DeviceAddress` arrays, so include it from only one translation unit.
+- `platformio_override.ini` — personal settings, ignored by git: WiFi, MQTT broker, hostname and OTA password, passed as `-D` build flags, plus the OTA `--auth` upload flag. To set it up, copy [platformio_override.ini.example](platformio_override.ini.example) and fill it in. The `[env] build_flags` in [platformio.ini](platformio.ini) hold empty placeholders so the project still compiles without the file. Never put secrets into tracked files.
+
+## Runtime behavior
+
+The whole program runs again from `setup()` on every wake: `ESP.deepSleep()` resets the chip, and RAM state is not kept between wakes.
+
+1. `setup()`: connect to WiFi (after ~5 s with no connection, go to sleep), init I2C and sensors (BME280 in forced/low-power mode at `BME280_ADDRESS_ALTERNATE`), connect to MQTT with an LWT on `availability`, subscribe to `/pool-thermometer/#`, publish the default states (`state/sleep`=1, `state/light`=0), then read and publish the sensors once.
+2. `loop()`: while `sleep_enabled` (the default), the board waits `SLEEP_AFTER_MS` so the broker can deliver **retained** command messages, then deep-sleeps for `SLEEP_STEP_MS`. Sleep and light control therefore depend on Home Assistant publishing `set/sleep` and `set/light` with the retain flag set.
+3. A `set/light`=1 command switches the light on, **forces sleep off** (GPIO output can't be held through deep sleep) and puts the BME280 in normal mode. A `set/sleep`=0 command keeps the board awake and publishing every `PUBLISH_INTERVAL_MS`. A `set/sleep`=1 command is refused while the light is on.
+4. While awake, the firmware does not try to reconnect to MQTT. After `SLEEP_AFTER_DISCONNECT_MS` without the broker it goes to sleep, and the next wake does a fresh connect.
+5. Low-battery cutoff (`LIGHT_CUTOFF_MV`): this switches the light off and **overwrites the retained command topics** (`set/light`=0, `set/sleep`=1), so stale retained commands can't keep the board awake on the next wake. Then it sleeps.
+
+Sensor values are published as plain strings under `/pool-thermometer/` (`vcc`, `ds18b20/upper-water-temp`, `ds18b20/bottom-water-temp`, `bme280/temp|hum|press`). A value is skipped if the sensor is disconnected or the reading is out of range.
+
+## Hardware notes
+
+- Pins: SDA=GPIO0, SCL=GPIO2, OneWire=GPIO1 (TX), light=GPIO3 (RX). Because GPIO2 is used for I2C, the onboard status LED isn't available.
+- Supply voltage is read with `ADC_MODE(ADC_VCC)` and corrected by `VCC_CORR_COEFFICIENT` and `VCC_CORR_OFFSET_MV` in `def.h`. Recalibrate these if the hardware changes.
+- Replacing a DS18B20 probe means updating its ROM address in `def.h`.
