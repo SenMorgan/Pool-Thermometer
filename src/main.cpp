@@ -7,7 +7,6 @@
 #include <Wire.h>
 #include <Adafruit_BME280.h>
 
-#include "credentials.h"
 #include "def.h"
 
 const char ssid[] = WIFI_SSID;
