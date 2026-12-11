@@ -36,6 +36,8 @@
 #define SLEEP_AFTER_DISCONNECT_MS 120000
 // Interval between sensor readings and publish in non-sleep mode
 #define PUBLISH_INTERVAL_MS       10000
+// Interval between MQTT reconnect attempts while awake
+#define MQTT_RECONNECT_INTERVAL_MS 5000
 // TCP stack settle time after MQTT disconnect, before deep sleep
 #define GO_SLEEP_SETTLE_MS        20
 // VCC offset coefficient
