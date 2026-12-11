@@ -30,7 +30,7 @@ static float bme280_temp, bme280_hum, bme280_pres;
 static uint8_t bme280_ready;
 // Light and sleep state, rebuilt from retained commands on every wake
 static pool::ControlState control;
-static uint32_t time_stamp_sleep, time_stamp_publish, disconnected_time_stamp;
+static uint32_t time_stamp_sleep, time_stamp_publish, time_stamp_reconnect, disconnected_time_stamp;
 
 // RTC memory content, read once in setup()
 static RtcData rtc_data;
@@ -268,6 +268,29 @@ void low_battery_control(int vcc, int cutoff_voltage)
     }
 }
 
+/**
+ * @brief Connect to the broker, announce availability, subscribe and publish the states.
+ * Used on wake and to reconnect while awake. The broker then redelivers the retained
+ * commands, which are no-ops if the state already matches.
+ *
+ * @return true if connected
+ */
+bool mqtt_connect()
+{
+    if (!mqttClient.connect(HOSTNAME, MQTT_LOGIN, MQTT_PASSWORD,
+                            MQTT_AVAILABILITY_TOPIC, MQTT_WILL_QOS, MQTT_WILL_RETAIN,
+                            MQTT_PAYLOAD_NOT_AVAILABLE))
+        return false;
+
+    // Replaces a retained "offline" (LWT or HA automation after sensors expired)
+    mqttClient.publish(MQTT_AVAILABILITY_TOPIC, MQTT_PAYLOAD_AVAILABLE, true);
+    mqttClient.subscribe(MQTT_SUBSCRIBE_TOPIC);
+    // Current states, not defaults: after a reconnect the light may be on
+    mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, control.sleep_enabled ? MQTT_CMD_ON : MQTT_CMD_OFF, true);
+    mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, control.light_on ? MQTT_CMD_ON : MQTT_CMD_OFF, true);
+    return mqttClient.connected();
+}
+
 void setup()
 {
     read_rtc_data();
@@ -303,17 +326,8 @@ void setup()
     mqttClient.setServer(MQTT_SERVER, MQTT_SERVER_PORT);
     mqttClient.setCallback(callback);
 
-    if (mqttClient.connect(HOSTNAME, MQTT_LOGIN, MQTT_PASSWORD,
-                           MQTT_AVAILABILITY_TOPIC, MQTT_WILL_QOS, MQTT_WILL_RETAIN,
-                           MQTT_PAYLOAD_NOT_AVAILABLE))
+    if (mqtt_connect())
     {
-        // Replaces a retained "offline" (LWT or HA automation after sensors expired)
-        mqttClient.publish(MQTT_AVAILABILITY_TOPIC, MQTT_PAYLOAD_AVAILABLE, true);
-        mqttClient.subscribe(MQTT_SUBSCRIBE_TOPIC);
-        // Send actual states
-        mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_ON, true);
-        mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, MQTT_CMD_OFF, true);
-
 #ifdef DEBUG_AWAKE_TIME
         // Awake time of the previous cycle (without ~0.1-0.3 s of ROM boot before millis() starts)
         if (rtc_data_valid)
@@ -365,6 +379,14 @@ void loop()
             {
                 vcc_mv = read_filter_vcc();
             }
+        }
+
+        // Reconnect to the broker, one attempt per MQTT_RECONNECT_INTERVAL_MS
+        if (!connected_to_broker && WiFi.status() == WL_CONNECTED &&
+            millis() - time_stamp_reconnect > MQTT_RECONNECT_INTERVAL_MS)
+        {
+            time_stamp_reconnect = millis();
+            connected_to_broker = mqtt_connect();
         }
 
         // Save timestamp when loose connection to the broker
