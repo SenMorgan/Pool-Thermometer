@@ -42,4 +42,83 @@ namespace pool
         return (uint64_t)seconds * 1000000ULL;
     }
 
+    ControlActions apply_command(ControlState &s, Command c)
+    {
+        ControlActions a;
+        switch (c)
+        {
+        case Command::LightOn:
+            if (s.light_on)
+                break;
+            s.light_on = true;
+            // GPIO can't be held through deep sleep, so the light keeps the board awake
+            if (s.sleep_enabled)
+            {
+                s.sleep_enabled = false;
+                s.sleep_disabled_by_light = true;
+            }
+            a.light_changed = true;
+            a.publish_sleep_state = true;
+            a.bme_normal_mode = true;
+            break;
+
+        case Command::LightOff:
+            if (!s.light_on)
+                break;
+            s.light_on = false;
+            a.light_changed = true;
+            if (s.sleep_disabled_by_light)
+            {
+                s.sleep_enabled = true;
+                s.sleep_disabled_by_light = false;
+                a.publish_sleep_state = true;
+            }
+            break;
+
+        case Command::SleepOn:
+            if (s.sleep_enabled)
+                break;
+            if (s.light_on)
+            {
+                // Refused for now, sleep resumes when the light goes off
+                s.sleep_disabled_by_light = true;
+                a.publish_sleep_state = true;
+            }
+            else
+            {
+                s.sleep_enabled = true;
+                a.go_sleep = true;
+            }
+            break;
+
+        case Command::SleepOff:
+            if (s.sleep_enabled)
+            {
+                s.sleep_enabled = false;
+                a.publish_sleep_state = true;
+                a.bme_normal_mode = true;
+            }
+            else
+            {
+                // Explicit user intent: keep sleep off even after the light goes off
+                s.sleep_disabled_by_light = false;
+            }
+            break;
+        }
+        return a;
+    }
+
+    bool parse_on_off(const uint8_t *payload, unsigned int len, bool &on)
+    {
+        if (payload == nullptr || len != 1)
+            return false;
+        if (payload[0] == '1')
+            on = true;
+        else if (payload[0] == '0')
+            on = false;
+        else
+            return false;
+        return true;
+    }
+
 } // namespace pool
