@@ -95,8 +95,11 @@ namespace pool
      * @brief Whether the retained discovery config must be (re)published.
      * Skipped only on a deep-sleep wake with valid RTC memory holding the CRC of
      * the same payload, i.e. it is sent on a cold boot and after any change.
+     * It is also refreshed every refresh_wakes wakes, in case the broker lost its
+     * retained messages or the device was deleted in HA.
      */
-    bool discovery_needed(bool deep_sleep_wake, bool rtc_valid, uint32_t stored_crc, uint32_t current_crc);
+    bool discovery_needed(bool deep_sleep_wake, bool rtc_valid, uint32_t stored_crc, uint32_t current_crc,
+                          uint32_t wakes_since_publish, uint32_t refresh_wakes);
 
     /**
      * @brief WiFi.RSSI() returns 31 on error, a valid value is negative

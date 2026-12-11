@@ -20,6 +20,7 @@ struct RtcData
     uint32_t magic;
     uint32_t awake_ms;      // millis() just before the previous deep sleep
     uint32_t discovery_crc; // CRC32 of the last successfully published discovery payload
+    uint32_t discovery_age; // wakes since the last successful discovery publish
 };
 
 #endif // POOL_THERMOMETER_RTC_DATA_H
