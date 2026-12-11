@@ -8,6 +8,7 @@
 #include <Adafruit_BME280.h>
 
 #include "def.h"
+#include "rtc_data.h"
 
 const char ssid[] = WIFI_SSID;
 const char pass[] = WIFI_PASSWD;
@@ -28,9 +29,35 @@ static float bme280_temp, bme280_hum, bme280_pres;
 static uint8_t bme280_ready, sleep_enabled = 1, light_enabled;
 static uint32_t time_stamp_sleep, time_stamp_publish, disconnected_time_stamp;
 
+// RTC memory content, read once in setup()
+static RtcData rtc_data;
+static bool rtc_data_valid; // true only after a deep-sleep wake with a matching magic
+
 // Force declaration of static functions
 void set_bme280_normal_mode();
 void asleep_sensors();
+
+/**
+ * @brief Read RTC memory, it is valid only after a deep-sleep wake
+ */
+void read_rtc_data()
+{
+    ESP.rtcUserMemoryRead(RTC_DATA_OFFSET, (uint32_t *)&rtc_data, sizeof(rtc_data));
+    rtc_data_valid = ESP.getResetInfoPtr()->reason == REASON_DEEP_SLEEP_AWAKE &&
+                     rtc_data.magic == RTC_DATA_MAGIC;
+    if (!rtc_data_valid)
+        memset(&rtc_data, 0, sizeof(rtc_data));
+}
+
+/**
+ * @brief Save RTC memory, called right before deep sleep
+ */
+void write_rtc_data()
+{
+    rtc_data.magic = RTC_DATA_MAGIC;
+    rtc_data.awake_ms = millis();
+    ESP.rtcUserMemoryWrite(RTC_DATA_OFFSET, (uint32_t *)&rtc_data, sizeof(rtc_data));
+}
 
 void go_sleep(uint8_t publish_flag, uint32_t delay_before_sleep)
 {
@@ -38,6 +65,7 @@ void go_sleep(uint8_t publish_flag, uint32_t delay_before_sleep)
     if (publish_flag)
         mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_ON, true);
     delay(delay_before_sleep);
+    write_rtc_data();
     ESP.deepSleep(SLEEP_STEP_MS * 1000);
 }
 
@@ -244,6 +272,8 @@ void low_battery_control(int vcc, int cutoff_voltage)
 
 void setup()
 {
+    read_rtc_data();
+
     pinMode(LIGHT_PIN, OUTPUT);
     digitalWrite(LIGHT_PIN, LOW);
 
@@ -282,6 +312,16 @@ void setup()
         // Send actual states
         mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_ON, true);
         mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, MQTT_CMD_OFF, true);
+
+#ifdef DEBUG_AWAKE_TIME
+        // Awake time of the previous cycle (without ~0.1-0.3 s of ROM boot before millis() starts)
+        if (rtc_data_valid)
+        {
+            char buff[12];
+            sprintf(buff, "%u", rtc_data.awake_ms);
+            mqttClient.publish(DEFAULT_TOPIC "debug/awake_ms", buff);
+        }
+#endif
 
         read_send_sensors_data();
     }

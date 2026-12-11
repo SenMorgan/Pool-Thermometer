@@ -1,0 +1,25 @@
+/**
+ * @file rtc_data.h
+ * @brief Data kept in RTC user memory across deep sleep.
+ *
+ * RTC user memory survives deep sleep but not a power loss, so the content
+ * is only trusted when the magic matches (and only after a deep-sleep wake).
+ */
+
+#ifndef POOL_THERMOMETER_RTC_DATA_H
+#define POOL_THERMOMETER_RTC_DATA_H
+
+#include <stdint.h>
+
+#define RTC_DATA_MAGIC  0x504F4F4CUL // "POOL"
+// Offset in 4-byte blocks: blocks 0-31 are used by eboot for OTA updates
+#define RTC_DATA_OFFSET 32
+
+struct RtcData
+{
+    uint32_t magic;
+    uint32_t awake_ms;      // millis() just before the previous deep sleep
+    uint32_t discovery_crc; // CRC32 of the last successfully published discovery payload
+};
+
+#endif // POOL_THERMOMETER_RTC_DATA_H
