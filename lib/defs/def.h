@@ -61,8 +61,8 @@
 #define VCC_CORR_COEFFICIENT      0.958
 // Resulted offset in millivolts
 #define VCC_CORR_OFFSET_MV        32.4
-// Light voltage cutoff
-#define LIGHT_CUTOFF_MV           3200
+// Light voltage cutoff: ~0-5 % SoC, with margin for the sag under the light load
+#define LIGHT_CUTOFF_MV           3500
 
 // IO pins
 // #define STATUS_LED   2 // Can't use if I2C is enabled

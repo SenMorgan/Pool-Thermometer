@@ -549,7 +549,17 @@ The report covers:
 
 **User request (2026-12-10):** once the firmware is tested, wake once a minute when the battery is well charged, and lengthen the interval as it drains, up to once every 10 minutes. This needs its own brainstorming and plan. Constraints and design notes collected so far:
 
-- **Tiers instead of a formula.** For example, 60 s, 120 s, 300 s and 600 s, chosen from `vcc_mv` with **hysteresis** between tiers so the board doesn't flap at a boundary. This ties into audit #11: under load the voltage sags, so measure it on hardware first. The voltage thresholds are the user's decision.
+- **Decided (2026-12-11): tiers in the firmware**, chosen from `vcc_mv`, current tier kept in `RtcData`. Thresholds from the HA SoC compensation table (`packages/pool_monitor.yaml`):
+
+  | vcc, mV | SoC | Sleep interval |
+  |---|---|---|
+  | ≥ 3850 | ≥ 55 % | 60 s |
+  | 3750 – 3850 | 25–55 % | 120 s |
+  | 3690 – 3750 | 10–25 % | 300 s |
+  | < 3690 | < 10 % | 600 s |
+
+  A step to a *shorter* interval needs `vcc > threshold + 30 mV` (hysteresis). A step to a longer interval happens at once.
+- **Decided (2026-12-11): `LIGHT_CUTOFF_MV = 3500`** (was 3200, below 0 % in the SoC table). Already applied before the first OTA flash.
 - **`exp_aft` is fixed, sized for the longest tier (user decision, 2026-12-10):** `AVAILABILITY_TIMEOUT_S = 3 × (MAX_SLEEP_TIME_S + AWAKE_TIME_S)` = `3 × (600 + 4)` = **1812 s** (about 30 min). The discovery payload stays one compile-time constant and is not republished on tier changes. The tier only changes `sleep_time`. A factor of 3 tolerates two missed or late wakes at the longest tier (WiFi not connected, deep-sleep timer drift), so the HA `offline` automation does not fire on a single glitch.
   - Accepted trade-off: at the 60 s tier a dead device is noticed after about 30 min instead of 5 min.
 - **`sleep_time` reports the current tier.** It is retained and republished only when the tier changes.
