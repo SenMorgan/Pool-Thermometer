@@ -8,6 +8,7 @@
 #include <Adafruit_BME280.h>
 
 #include "def.h"
+#include "pool_logic.h"
 #include "rtc_data.h"
 
 const char ssid[] = WIFI_SSID;
@@ -66,7 +67,7 @@ void go_sleep(uint8_t publish_flag, uint32_t delay_before_sleep)
         mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_ON, true);
     delay(delay_before_sleep);
     write_rtc_data();
-    ESP.deepSleep(SLEEP_STEP_MS * 1000);
+    ESP.deepSleep(pool::sleep_duration_us(SLEEP_STEP_MS / 1000));
 }
 
 /**
@@ -184,13 +185,13 @@ void asleep_sensors()
  */
 int read_filter_vcc()
 {
-    int32_t vcc_arr = 0;
+    uint16_t raw[20];
     for (uint8_t i = 0; i < 20; i++)
     {
-        vcc_arr += ESP.getVcc() * VCC_CORR_COEFFICIENT + VCC_CORR_OFFSET_MV;
+        raw[i] = ESP.getVcc();
         delay(2);
     }
-    return vcc_arr / 20;
+    return pool::vcc_average_mv(raw, 20, VCC_CORR_COEFFICIENT, VCC_CORR_OFFSET_MV);
 }
 
 /**
@@ -218,12 +219,12 @@ void read_send_sensors_data()
         sprintf(buff, "%d", vcc_mv);
         mqttClient.publish(DEFAULT_TOPIC "vcc", buff);
     }
-    if (upper_water_sensor_temp != DEVICE_DISCONNECTED_C)
+    if (pool::ds18b20_reading_valid(upper_water_sensor_temp))
     {
         sprintf(buff, "%0.2f", upper_water_sensor_temp);
         mqttClient.publish(DEFAULT_TOPIC "ds18b20/upper-water-temp", buff);
     }
-    if (bottom_water_sensor_temp != DEVICE_DISCONNECTED_C)
+    if (pool::ds18b20_reading_valid(bottom_water_sensor_temp))
     {
         sprintf(buff, "%0.2f", bottom_water_sensor_temp);
         mqttClient.publish(DEFAULT_TOPIC "ds18b20/bottom-water-temp", buff);
@@ -232,17 +233,17 @@ void read_send_sensors_data()
     // Publish data only if BME280 is connected
     if (bme280_ready)
     {
-        if (bme280_temp >= -40.0 && bme280_temp <= 80.0)
+        if (pool::in_range(bme280_temp, -40.0f, 80.0f))
         {
             sprintf(buff, "%0.2f", bme280_temp);
             mqttClient.publish(DEFAULT_TOPIC "bme280/temp", buff);
         }
-        if (bme280_hum >= 0.0 && bme280_hum <= 100.0)
+        if (pool::in_range(bme280_hum, 0.0f, 100.0f))
         {
             sprintf(buff, "%0.2f", bme280_hum);
             mqttClient.publish(DEFAULT_TOPIC "bme280/hum", buff);
         }
-        if (bme280_pres >= 300.0 && bme280_pres <= 1100.0)
+        if (pool::in_range(bme280_pres, 300.0f, 1100.0f))
         {
             sprintf(buff, "%0.2f", bme280_pres);
             mqttClient.publish(DEFAULT_TOPIC "bme280/press", buff);
