@@ -1,6 +1,7 @@
 # Pool Thermometer
 
 Battery-powered pool thermometer based on ESP-01 (ESP8266), two DS18B20 waterproof probes (upper and bottom water temperature) and a Bosch BME280 (air temperature, humidity and pressure). It also switches a pool light.
+The device is powered by two 18650 Li-ion cells in parallel, charged by a small solar panel.
 The device wakes up from deep sleep, sends the data to Home Assistant over WiFi and MQTT and goes back to sleep. The sleep interval adapts to the battery charge.<br>
 The project was created in PlatformIO 16.11.2021
 
@@ -46,7 +47,7 @@ A host GCC compiler is needed (e.g. [WinLibs](https://winlibs.com/) on Windows).
 The BME280 uses the alternate I2C address `0x76`. Supply voltage is measured by the internal ADC (`ADC_MODE(ADC_VCC)`), so no voltage divider is needed; calibrate `VCC_CORR_COEFFICIENT` and `VCC_CORR_OFFSET_MV` in `def.h` for your board.
 
 ## Battery and sleep interval
-The battery (18650 Li-ion) voltage is measured right after the wake-up, before WiFi starts, so the WiFi and light load don't distort it. The voltage drop under the boot current is compensated using the internal resistance of the cell, which grows in the cold (temperature from the BME280). The result is smoothed and converted to the state of charge with an 18650 OCV table.
+The battery (two 18650 Li-ion cells in parallel, charged by a small solar panel) voltage is measured right after the wake-up, before WiFi starts, so the WiFi and light load don't distort it. The voltage drop under the boot current is compensated using the internal resistance of the cell, which grows in the cold (temperature from the BME280). The result is smoothed and converted to the state of charge with an 18650 OCV table.
 
 The deep sleep interval depends on the battery voltage:
 
@@ -58,6 +59,8 @@ The deep sleep interval depends on the battery voltage:
 | < 3690 mV | < 10 % | 600 s |
 
 A longer interval is used at once, a shorter one only with a 30 mV margin, so the interval doesn't flap at a boundary.
+
+While the solar panel is charging, the measured voltage is above the open-circuit voltage, so the state of charge reads higher in sunlight and settles after dark.
 
 ## Home Assistant
 The device announces itself via [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery), no YAML is needed.
