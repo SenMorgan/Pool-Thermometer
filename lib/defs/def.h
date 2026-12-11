@@ -13,7 +13,7 @@
 // Macros only: this header is also included by the native host tests
 
 // Firmware version, reported to Home Assistant via MQTT discovery
-#define FIRMWARE_VERSION "1.2.0"
+#define FIRMWARE_VERSION "1.2.1"
 
 // MQTT definitions
 #define DEFAULT_TOPIC             "/pool-thermometer/"

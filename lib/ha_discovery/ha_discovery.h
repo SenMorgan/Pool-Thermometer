@@ -67,12 +67,14 @@ static_assert(AVAILABILITY_TIMEOUT_S == 3 * (MAX_SLEEP_TIME_S + AWAKE_TIME_S), "
                "Upper Water Temperature", DEFAULT_TOPIC "ds18b20/upper-water-temp")                    \
             ",\"dev_cla\":\"temperature\",\"unit_of_meas\":\"°C\""                                      \
             HA_MEASUREMENT ",\"sug_dsp_prc\":1" HA_EXPIRE "},"                                          \
-        /* Bottom probe calibration stays in HA: the firmware publishes the raw value */                \
+        /* Bottom probe calibration stays in HA: the firmware publishes the raw value.  */            \
+        /* A non-numeric payload gives none (unknown), not float(0) - 0.33 = -0.33 C,   */            \
+        /* which would be a fake reading in the history and would reset exp_aft.        */            \
         HA_CMP("sensor", "bottom_water_temperature", "pool_monitor_bottom_water_temperature",          \
                "Bottom Water Temperature", DEFAULT_TOPIC "ds18b20/bottom-water-temp")                  \
             ",\"dev_cla\":\"temperature\",\"unit_of_meas\":\"°C\""                                      \
             HA_MEASUREMENT ",\"sug_dsp_prc\":1" HA_EXPIRE                                               \
-            ",\"val_tpl\":\"{{ (value | float(0) - 0.33) | round(2, default=none) }}\"},"               \
+            ",\"val_tpl\":\"{{ (value | float - 0.33) | round(2) if value | is_number else none }}\"},"               \
         HA_CMP("sensor", "air_temperature", "pool_monitor_air_temperature",                            \
                "Air Temperature", DEFAULT_TOPIC "bme280/temp")                                         \
             ",\"dev_cla\":\"temperature\",\"unit_of_meas\":\"°C\""                                      \
