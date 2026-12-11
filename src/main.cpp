@@ -8,6 +8,7 @@
 #include <Adafruit_BME280.h>
 
 #include "def.h"
+#include "ha_discovery.h"
 #include "pool_logic.h"
 #include "rtc_data.h"
 
@@ -81,7 +82,7 @@ void go_sleep(bool publish_state)
         mqttClient.disconnect();
     delay(GO_SLEEP_SETTLE_MS);
     write_rtc_data();
-    ESP.deepSleep(pool::sleep_duration_us(SLEEP_STEP_MS / 1000));
+    ESP.deepSleep(pool::sleep_duration_us(SLEEP_TIME_S));
 }
 
 /**
@@ -219,6 +220,12 @@ void read_send_sensors_data()
         sprintf(buff, "%d", vcc_mv);
         mqttClient.publish(DEFAULT_TOPIC "vcc", buff);
     }
+    const int rssi = WiFi.RSSI();
+    if (pool::rssi_valid(rssi))
+    {
+        sprintf(buff, "%d", rssi);
+        mqttClient.publish(MQTT_RSSI_TOPIC, buff);
+    }
     if (pool::ds18b20_reading_valid(upper_water_sensor_temp))
     {
         sprintf(buff, "%0.2f", upper_water_sensor_temp);
@@ -271,6 +278,76 @@ void low_battery_control(int vcc, int cutoff_voltage)
             go_sleep(true);
         }
     }
+}
+
+/**
+ * @brief CRC32 of the discovery payload, read from flash in chunks
+ */
+uint32_t discovery_crc()
+{
+    const size_t length = sizeof(HA_DISCOVERY_PAYLOAD) - 1; // without the trailing '\0'
+    uint8_t chunk[64];
+    uint32_t crc = 0xFFFFFFFFUL;
+    for (size_t pos = 0; pos < length; pos += sizeof(chunk))
+    {
+        const size_t n = std::min(sizeof(chunk), length - pos);
+        memcpy_P(chunk, HA_DISCOVERY_PAYLOAD + pos, n);
+        crc = pool::crc32_update(crc, chunk, n);
+    }
+    return pool::crc32_final(crc);
+}
+
+/**
+ * @brief Publish the retained Home Assistant discovery config.
+ * The payload lives in flash and is streamed in small chunks, so no large
+ * MQTT buffer is needed. If streaming fails midway the TCP connection is
+ * closed: the broker drops the incomplete packet instead of storing a
+ * partial (or empty) retained config.
+ *
+ * @return true if the whole payload was sent
+ */
+bool publish_discovery()
+{
+    const size_t length = sizeof(HA_DISCOVERY_PAYLOAD) - 1; // without the trailing '\0'
+    size_t sent = 0;
+
+    if (mqttClient.beginPublish(HA_DISCOVERY_TOPIC, length, true))
+    {
+        uint8_t chunk[256];
+        while (sent < length)
+        {
+            const size_t n = std::min(sizeof(chunk), length - sent);
+            memcpy_P(chunk, HA_DISCOVERY_PAYLOAD + sent, n);
+            const size_t written = mqttClient.write(chunk, n);
+            sent += written;
+            if (written != n)
+                break;
+        }
+    }
+
+    if (sent != length || !mqttClient.endPublish())
+    {
+        espClient.stop();
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Publish discovery and the retained sleep interval on a cold boot or when
+ * the payload changed. No Serial (the pins are used by OneWire and the light): a
+ * failure is retried on the next wake, because the CRC is stored only on success.
+ */
+void update_discovery()
+{
+    const uint32_t crc = discovery_crc();
+    const bool deep_sleep_wake = ESP.getResetInfoPtr()->reason == REASON_DEEP_SLEEP_AWAKE;
+    if (!pool::discovery_needed(deep_sleep_wake, rtc_data_valid, rtc_data.discovery_crc, crc))
+        return;
+
+    if (publish_discovery() &&
+        mqttClient.publish(MQTT_SLEEP_TIME_TOPIC, HA_STR(SLEEP_TIME_S), true))
+        rtc_data.discovery_crc = crc;
 }
 
 /**
@@ -344,6 +421,7 @@ void setup()
 #endif
 
         read_send_sensors_data();
+        update_discovery();
     }
     // Fall asleep if can't connect to the broker
     else
@@ -371,7 +449,7 @@ void loop()
     else
     {
         // If sleep disabled and connected to the broker, read sensors data and publish it
-        if (millis() - time_stamp_publish > PUBLISH_INTERVAL_MS)
+        if (millis() - time_stamp_publish > PUBLISH_INTERVAL_S * 1000UL)
         {
             time_stamp_publish = millis();
 

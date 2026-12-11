@@ -235,6 +235,37 @@ void test_parse_on_off_rejects_empty_retained()
     TEST_ASSERT_FALSE(parse("", on));
 }
 
+// ---------------------------------------------------------------- discovery helpers
+
+void test_crc32_check_value()
+{
+    const char *str = "123456789";
+    TEST_ASSERT_EQUAL_HEX32(0xCBF43926, pool::crc32_final(pool::crc32_update(0xFFFFFFFF, (const uint8_t *)str, 9)));
+}
+
+void test_crc32_chunked()
+{
+    const char *str = "123456789";
+    uint32_t c = pool::crc32_update(0xFFFFFFFF, (const uint8_t *)str, 4);
+    c = pool::crc32_update(c, (const uint8_t *)str + 4, 5);
+    TEST_ASSERT_EQUAL_HEX32(0xCBF43926, pool::crc32_final(c));
+}
+
+void test_discovery_needed_skips_same_on_sleep_wake() { TEST_ASSERT_FALSE(pool::discovery_needed(true, true, 0x1234, 0x1234)); }
+void test_discovery_needed_on_cold_boot() { TEST_ASSERT_TRUE(pool::discovery_needed(false, true, 0x1234, 0x1234)); }
+void test_discovery_needed_rtc_garbage() { TEST_ASSERT_TRUE(pool::discovery_needed(true, false, 0x1234, 0x1234)); }
+void test_discovery_needed_on_change() { TEST_ASSERT_TRUE(pool::discovery_needed(true, true, 0x1234, 0x5678)); }
+
+void test_rssi_valid()
+{
+    TEST_ASSERT_TRUE(pool::rssi_valid(-67));
+    TEST_ASSERT_TRUE(pool::rssi_valid(-120));
+    TEST_ASSERT_TRUE(pool::rssi_valid(-1));
+    TEST_ASSERT_FALSE(pool::rssi_valid(31)); // WiFi.RSSI() error value
+    TEST_ASSERT_FALSE(pool::rssi_valid(0));
+    TEST_ASSERT_FALSE(pool::rssi_valid(-121));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -267,5 +298,12 @@ int main()
     RUN_TEST(test_parse_on_off_accepts);
     RUN_TEST(test_parse_on_off_rejects_ha_defaults);
     RUN_TEST(test_parse_on_off_rejects_empty_retained);
+    RUN_TEST(test_crc32_check_value);
+    RUN_TEST(test_crc32_chunked);
+    RUN_TEST(test_discovery_needed_skips_same_on_sleep_wake);
+    RUN_TEST(test_discovery_needed_on_cold_boot);
+    RUN_TEST(test_discovery_needed_rtc_garbage);
+    RUN_TEST(test_discovery_needed_on_change);
+    RUN_TEST(test_rssi_valid);
     return UNITY_END();
 }

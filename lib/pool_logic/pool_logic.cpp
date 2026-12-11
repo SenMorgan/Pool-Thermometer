@@ -121,4 +121,31 @@ namespace pool
         return true;
     }
 
+    uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len)
+    {
+        // Bitwise, no table: a few KB of discovery payload take ~2 ms on the ESP8266
+        for (size_t i = 0; i < len; i++)
+        {
+            crc ^= data[i];
+            for (uint8_t bit = 0; bit < 8; bit++)
+                crc = (crc >> 1) ^ (0xEDB88320UL & (0UL - (crc & 1UL)));
+        }
+        return crc;
+    }
+
+    uint32_t crc32_final(uint32_t crc)
+    {
+        return crc ^ 0xFFFFFFFFUL;
+    }
+
+    bool discovery_needed(bool deep_sleep_wake, bool rtc_valid, uint32_t stored_crc, uint32_t current_crc)
+    {
+        return !(deep_sleep_wake && rtc_valid && stored_crc == current_crc);
+    }
+
+    bool rssi_valid(int rssi)
+    {
+        return rssi >= -120 && rssi <= -1;
+    }
+
 } // namespace pool
