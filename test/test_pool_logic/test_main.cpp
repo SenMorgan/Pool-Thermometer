@@ -269,6 +269,113 @@ void test_rssi_valid()
     TEST_ASSERT_FALSE(pool::rssi_valid(-121));
 }
 
+// ---------------------------------------------------------------- battery
+
+void test_soc_table_points()
+{
+    TEST_ASSERT_EQUAL_INT(100, pool::soc_from_mv(4200));
+    TEST_ASSERT_EQUAL_INT(55, pool::soc_from_mv(3850));
+    TEST_ASSERT_EQUAL_INT(10, pool::soc_from_mv(3690));
+    TEST_ASSERT_EQUAL_INT(0, pool::soc_from_mv(3270));
+}
+
+void test_soc_clamps()
+{
+    TEST_ASSERT_EQUAL_INT(100, pool::soc_from_mv(4350));
+    TEST_ASSERT_EQUAL_INT(0, pool::soc_from_mv(3000));
+}
+
+void test_soc_interpolates()
+{
+    // Between 3850 mV (55 %) and 3870 mV (60 %)
+    TEST_ASSERT_EQUAL_INT(58, pool::soc_from_mv(3860));
+    // Between 3270 mV (0 %) and 3610 mV (5 %)
+    TEST_ASSERT_EQUAL_INT(3, pool::soc_from_mv(3474));
+}
+
+void test_soc_monotonic()
+{
+    int prev = pool::soc_from_mv(3000);
+    for (int mv = 3001; mv <= 4300; mv++)
+    {
+        int soc = pool::soc_from_mv(mv);
+        TEST_ASSERT_TRUE_MESSAGE(soc >= prev, "SoC must not decrease with voltage");
+        prev = soc;
+    }
+}
+
+void test_ocv_estimate_at_25c()
+{
+    // 70 mA * 100 mOhm = 7 mV drop at 25 C
+    TEST_ASSERT_EQUAL_INT(3707, pool::ocv_estimate_mv(3700, 25.0f, 70, 100, 0.04f));
+}
+
+void test_ocv_estimate_cold_doubles_drop()
+{
+    // At 0 C the resistance is 1 + 0.04 * 25 = 2 times higher
+    TEST_ASSERT_EQUAL_INT(3714, pool::ocv_estimate_mv(3700, 0.0f, 70, 100, 0.04f));
+}
+
+void test_ocv_estimate_clamps_temperature()
+{
+    // Below -20 C the correction stops growing: 1 + 0.04 * 45 = 2.8
+    TEST_ASSERT_EQUAL_INT(3720, pool::ocv_estimate_mv(3700, -40.0f, 70, 100, 0.04f));
+    // Above 45 C it stops shrinking: 1 + 0.04 * (-20) = 0.2
+    TEST_ASSERT_EQUAL_INT(3701, pool::ocv_estimate_mv(3700, 60.0f, 70, 100, 0.04f));
+}
+
+void test_ocv_estimate_nan_temperature_is_25c()
+{
+    TEST_ASSERT_EQUAL_INT(3707, pool::ocv_estimate_mv(3700, NAN, 70, 100, 0.04f));
+}
+
+void test_ema()
+{
+    TEST_ASSERT_EQUAL_FLOAT(3725.0f, pool::ema(3700.0f, 3800.0f, 0.25f));
+}
+
+// ---------------------------------------------------------------- sleep tiers
+
+void test_tier_for_voltage()
+{
+    TEST_ASSERT_EQUAL_UINT8(0, pool::sleep_tier_for_mv(3850));
+    TEST_ASSERT_EQUAL_UINT8(1, pool::sleep_tier_for_mv(3849));
+    TEST_ASSERT_EQUAL_UINT8(1, pool::sleep_tier_for_mv(3750));
+    TEST_ASSERT_EQUAL_UINT8(2, pool::sleep_tier_for_mv(3749));
+    TEST_ASSERT_EQUAL_UINT8(2, pool::sleep_tier_for_mv(3690));
+    TEST_ASSERT_EQUAL_UINT8(3, pool::sleep_tier_for_mv(3689));
+}
+
+void test_tier_seconds()
+{
+    TEST_ASSERT_EQUAL_UINT32(60, pool::sleep_tier_seconds(0));
+    TEST_ASSERT_EQUAL_UINT32(120, pool::sleep_tier_seconds(1));
+    TEST_ASSERT_EQUAL_UINT32(300, pool::sleep_tier_seconds(2));
+    TEST_ASSERT_EQUAL_UINT32(600, pool::sleep_tier_seconds(3));
+    TEST_ASSERT_EQUAL_UINT32(600, pool::sleep_tier_seconds(9)); // out of range: longest
+}
+
+void test_tier_longer_at_once()
+{
+    TEST_ASSERT_EQUAL_UINT8(1, pool::next_sleep_tier(0, 3849));
+    TEST_ASSERT_EQUAL_UINT8(3, pool::next_sleep_tier(0, 3600)); // several tiers in one step
+}
+
+void test_tier_shorter_needs_hysteresis()
+{
+    TEST_ASSERT_EQUAL_UINT8(3, pool::next_sleep_tier(3, 3700)); // above 3690, below 3690 + 30
+    TEST_ASSERT_EQUAL_UINT8(2, pool::next_sleep_tier(3, 3720));
+    TEST_ASSERT_EQUAL_UINT8(2, pool::next_sleep_tier(2, 3779));
+    TEST_ASSERT_EQUAL_UINT8(1, pool::next_sleep_tier(2, 3780));
+    TEST_ASSERT_EQUAL_UINT8(0, pool::next_sleep_tier(3, 3880)); // fully charged battery
+}
+
+void test_tier_stays_inside_band()
+{
+    TEST_ASSERT_EQUAL_UINT8(1, pool::next_sleep_tier(1, 3800));
+    TEST_ASSERT_EQUAL_UINT8(1, pool::next_sleep_tier(1, 3870)); // 3850 + 20 is not enough
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -310,5 +417,19 @@ int main()
     RUN_TEST(test_discovery_needed_periodic_refresh);
     RUN_TEST(test_discovery_needed_before_refresh);
     RUN_TEST(test_rssi_valid);
+    RUN_TEST(test_soc_table_points);
+    RUN_TEST(test_soc_clamps);
+    RUN_TEST(test_soc_interpolates);
+    RUN_TEST(test_soc_monotonic);
+    RUN_TEST(test_ocv_estimate_at_25c);
+    RUN_TEST(test_ocv_estimate_cold_doubles_drop);
+    RUN_TEST(test_ocv_estimate_clamps_temperature);
+    RUN_TEST(test_ocv_estimate_nan_temperature_is_25c);
+    RUN_TEST(test_ema);
+    RUN_TEST(test_tier_for_voltage);
+    RUN_TEST(test_tier_seconds);
+    RUN_TEST(test_tier_longer_at_once);
+    RUN_TEST(test_tier_shorter_needs_hysteresis);
+    RUN_TEST(test_tier_stays_inside_band);
     return UNITY_END();
 }

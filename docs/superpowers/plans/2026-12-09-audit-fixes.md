@@ -565,3 +565,17 @@ The report covers:
 - **`sleep_time` reports the current tier.** It is retained and republished only when the tier changes.
 - **The current tier is stored in `RtcData`** (one more field), so the hysteresis works across deep sleeps.
 - **HA side:** the user's `offline` automation is triggered by sensor expiry, so it keeps working at any tier.
+
+## Follow-up: battery SoC in the firmware (user request, 2026-12-11)
+
+Move the SoC calculation from the HA `compensation` sensor (`sensor.pool_monitor_battery_soc`) into the firmware. Findings from research (see the session report):
+
+- **No current sensor, so no coulomb counting**: SoC comes from the open-circuit voltage (OCV) via a lookup table with linear interpolation. This is the standard approach for sleep-heavy devices, where the cell rests most of the time.
+- **Measure at rest**: OCV is only valid without load. After 30–600 s of deep sleep (~20 µA) the cell is close to rest, so read VCC **at the very start of `setup()`, before `WiFi.begin()`**. Today it is read after the WiFi connect, under ~70–170 mA load, which lowers it by tens of mV (internal resistance ~70–100 mΩ plus wiring) and makes the reading depend on WiFi activity. Keep a second, loaded reading for the low-battery light cutoff: the light is a load, so the cutoff must look at the voltage under load.
+- **Table**: start with the user's 21-point table from `packages/pool_monitor.yaml` (4200 mV = 100 % … 3270 mV = 0 %), as a `static const` array in `pool_logic`, with `soc_from_mv()` interpolation unit-tested on the host (endpoints, clamping, monotonicity, a point between entries).
+- **Temperature (decided 2026-12-11: compensate, using the BME280 temperature)**. Research shows the true OCV barely depends on temperature (ΔOCV ≈ 0.1 mV per 20 K, far below the ADC noise). The cold effect comes from the load: internal resistance roughly doubles from 25 °C to 0 °C, and relaxation after a load takes minutes. The "rest" reading at the start of `setup()` is still under the boot/RF-calibration current, so compensate that drop:
+  `v_ocv = v_rest + BOOT_CURRENT_MA × R25_MOHM × (1 + R_TEMP_COEF × (25 − T)) / 1000`, with T clamped to [-20, 45] °C and no correction above 25 °C beyond the R25 term.
+  Starting values in `def.h`: `BOOT_CURRENT_MA 70`, `R25_MOHM 100`, `R_TEMP_COEF 0.04` (per K). They are estimates: publish the raw rest voltage (`vcc_rest`, diagnostic) and calibrate them from a few days of history. Use the BME280 temperature from the *previous* wake (kept in `RtcData`), because the rest voltage is read before the BME280 is initialised. On a cold boot without a stored temperature, use 25 °C.
+- **Light cutoff** keeps using the loaded voltage with the fixed 3500 mV threshold (more conservative in the cold, protects the cell).
+- **Smoothing**: an EMA in `RtcData` (e.g. α = 0.25) so the SoC doesn't jump between wakes. The adaptive sleep tiers are then defined on SoC (55 / 25 / 10 %) instead of raw mV, with hysteresis of a few % (equivalent to the +30 mV).
+- **HA side**: new non-retained topic `/pool-thermometer/soc` with `dev_cla: battery`, `unit: %`, `exp_aft: T`. To keep the history, the discovery entity must get `default_entity_id: sensor.pool_monitor_battery_soc`. When the SoC firmware is flashed, remove the `compensation:` block from `packages/pool_monitor.yaml` (user approved, 2026-12-11) and delete the old `compensation` registry entry in the UI (the SSH token gets 401 from the Core API), otherwise the entity ID is taken and HA appends `_2`. Choose a `unique_id` (e.g. `pool_monitor_battery_soc`).

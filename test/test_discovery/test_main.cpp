@@ -46,6 +46,10 @@ static const Expected EXPECTED[] = {
      "/pool-thermometer/rssi", "signal_strength", "dBm", "measurement", 0, "diagnostic", true},
     {"pool_monitor_sleep_time", "sensor", "sensor.pool_monitor_sleep_interval", "Sleep Interval",
      "/pool-thermometer/sleep_time", "duration", "s", nullptr, 0, "diagnostic", false},
+    {"pool_monitor_battery_soc", "sensor", "sensor.pool_monitor_battery_soc", "Battery SoC",
+     "/pool-thermometer/soc", "battery", "%", "measurement", 0, nullptr, false},
+    {"pool_monitor_battery_voltage_rest", "sensor", "sensor.pool_monitor_battery_voltage_rest", "Battery Rest Voltage",
+     "/pool-thermometer/vcc_rest", "voltage", "mV", "measurement", 0, "diagnostic", false},
     {"light", "switch", "switch.pool_monitor_light", "Light",
      "/pool-thermometer/state/light", nullptr, nullptr, nullptr, -1, nullptr, false},
     {"sleep_mode", "switch", "switch.pool_monitor_sleep_mode", "Sleep Mode",
@@ -134,6 +138,12 @@ void test_discovery_expire_after()
     }
 }
 
+void test_discovery_expire_after_covers_longest_sleep()
+{
+    // Three missed wakes at the longest sleep tier before HA marks the sensors unavailable
+    TEST_ASSERT_EQUAL_INT(3 * (MAX_SLEEP_TIME_S + AWAKE_TIME_S), AVAILABILITY_TIMEOUT_S);
+}
+
 void test_discovery_switches()
 {
     const char *ids[] = {"light", "sleep_mode"};
@@ -186,6 +196,7 @@ int main()
     RUN_TEST(test_discovery_availability);
     RUN_TEST(test_discovery_components);
     RUN_TEST(test_discovery_expire_after);
+    RUN_TEST(test_discovery_expire_after_covers_longest_sleep);
     RUN_TEST(test_discovery_switches);
     RUN_TEST(test_discovery_bottom_template);
     RUN_TEST(test_discovery_no_tilde);

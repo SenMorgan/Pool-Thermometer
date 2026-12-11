@@ -29,7 +29,7 @@
 #define HA_STR_(x) #x
 #define HA_STR(x)  HA_STR_(x)
 
-static_assert(AVAILABILITY_TIMEOUT_S == 5 * (SLEEP_TIME_S + AWAKE_TIME_S), "update AVAILABILITY_TIMEOUT_S in def.h");
+static_assert(AVAILABILITY_TIMEOUT_S == 3 * (MAX_SLEEP_TIME_S + AWAKE_TIME_S), "update AVAILABILITY_TIMEOUT_S in def.h");
 
 // Common part of every component: platform, name, unique_id, default_entity_id, state topic
 #define HA_CMP(platform, uniq_id, entity_id, name, topic)            \
@@ -93,7 +93,16 @@ static_assert(AVAILABILITY_TIMEOUT_S == 5 * (SLEEP_TIME_S + AWAKE_TIME_S), "upda
                "Wi-Fi Signal", MQTT_RSSI_TOPIC)                                                         \
             ",\"dev_cla\":\"signal_strength\",\"unit_of_meas\":\"dBm\""                                 \
             HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_EXPIRE HA_DIAGNOSTIC "},"                            \
-        /* Retained and published only with discovery, so it must not expire */                         \
+        /* Battery: from the rest voltage, published on wakes only (not while awake under load),   */ \
+        /* so no exp_aft; a dead device is still shown by the shared availability              */ \
+        HA_CMP("sensor", "pool_monitor_battery_soc", "pool_monitor_battery_soc",                       \
+               "Battery SoC", MQTT_SOC_TOPIC)                                                           \
+            ",\"dev_cla\":\"battery\",\"unit_of_meas\":\"%\"" HA_MEASUREMENT ",\"sug_dsp_prc\":0},"        \
+        HA_CMP("sensor", "pool_monitor_battery_voltage_rest", "pool_monitor_battery_voltage_rest",     \
+               "Battery Rest Voltage", MQTT_VCC_REST_TOPIC)                                             \
+            ",\"dev_cla\":\"voltage\",\"unit_of_meas\":\"mV\""                                          \
+            HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_DIAGNOSTIC "},"                                      \
+        /* Retained, published with discovery and on tier changes, so it must not expire */             \
         HA_CMP("sensor", "pool_monitor_sleep_time", "pool_monitor_sleep_interval",                     \
                "Sleep Interval", MQTT_SLEEP_TIME_TOPIC)                                                 \
             ",\"dev_cla\":\"duration\",\"unit_of_meas\":\"s\",\"sug_dsp_prc\":0" HA_DIAGNOSTIC "},"     \
