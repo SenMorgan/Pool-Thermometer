@@ -12,13 +12,15 @@
 
 // MQTT definitions
 #define DEFAULT_TOPIC             "/pool-thermometer/"
-#define MQTT_WILL_TOPIC           DEFAULT_TOPIC "availability"
-#define MQTT_QOS                  1
-#define MQTT_RETAIN               0
-#define MQTT_WILL_MESSAGE         DEFAULT_TOPIC "offline"
-#define MQTT_SUBSCRIBE_TOPIC      DEFAULT_TOPIC "#"
-#define MQTT_AVAILABILITY_TOPIC   DEFAULT_TOPIC "availability"
-#define MQTT_AVAILABILITY_MESSAGE "online"
+// Only the commands, so the device doesn't receive its own publications back
+#define MQTT_SUBSCRIBE_TOPIC       DEFAULT_TOPIC "set/#"
+// Availability: retained "online" after every connect, retained "offline" as the LWT.
+// The board disconnects cleanly before deep sleep, so the LWT fires only on a real fault.
+#define MQTT_AVAILABILITY_TOPIC    DEFAULT_TOPIC "availability"
+#define MQTT_PAYLOAD_AVAILABLE     "online"
+#define MQTT_PAYLOAD_NOT_AVAILABLE "offline"
+#define MQTT_WILL_QOS              1
+#define MQTT_WILL_RETAIN           true
 #define MQTT_CMD_TOPIC_LIGHT      DEFAULT_TOPIC "set/light"
 #define MQTT_STATE_TOPIC_LIGHT    DEFAULT_TOPIC "state/light"
 #define MQTT_CMD_TOPIC_SLEEP      DEFAULT_TOPIC "set/sleep"
@@ -27,15 +29,15 @@
 #define MQTT_CMD_OFF              "0"
 
 // The time the board will be in deep sleep mode
-#define SLEEP_STEP_MS             60000
+#define SLEEP_STEP_MS             120000    // 2 minutes
 // Some delay to process MQTT messages before going to sleep
 #define SLEEP_AFTER_MS            2000
 // Time to wait before going to sleep if we loose connection to the broker
 #define SLEEP_AFTER_DISCONNECT_MS 120000
 // Interval between sensor readings and publish in non-sleep mode
 #define PUBLISH_INTERVAL_MS       10000
-// Some delay to process MQTT messages before going to sleep
-#define DELAY_AFTER_PUBLISH_MS    1000
+// TCP stack settle time after MQTT disconnect, before deep sleep
+#define GO_SLEEP_SETTLE_MS        20
 // VCC offset coefficient
 #define VCC_CORR_COEFFICIENT      0.958
 // Resulted offset in millivolts

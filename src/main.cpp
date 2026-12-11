@@ -62,12 +62,21 @@ void write_rtc_data()
     ESP.rtcUserMemoryWrite(RTC_DATA_OFFSET, (uint32_t *)&rtc_data, sizeof(rtc_data));
 }
 
-void go_sleep(uint8_t publish_flag, uint32_t delay_before_sleep)
+/**
+ * @brief Clean shutdown and deep sleep
+ *
+ * @param publish_state publish retained state/sleep=1 before sleeping
+ */
+void go_sleep(bool publish_state)
 {
     asleep_sensors();
-    if (publish_flag)
+    if (publish_state)
         mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_ON, true);
-    delay(delay_before_sleep);
+    // Send DISCONNECT so the broker doesn't fire the LWT; stopping the client also
+    // flushes the pending publications to the network
+    if (mqttClient.connected())
+        mqttClient.disconnect();
+    delay(GO_SLEEP_SETTLE_MS);
     write_rtc_data();
     ESP.deepSleep(pool::sleep_duration_us(SLEEP_STEP_MS / 1000));
 }
@@ -93,7 +102,7 @@ void apply_actions(const pool::ControlActions &a)
             time_stamp_sleep = millis();
     }
     if (a.go_sleep)
-        go_sleep(1, DELAY_AFTER_PUBLISH_MS);
+        go_sleep(true);
 }
 
 /**
@@ -254,7 +263,7 @@ void low_battery_control(int vcc, int cutoff_voltage)
         {
             control.sleep_enabled = true;
             control.sleep_disabled_by_light = false;
-            go_sleep(1, DELAY_AFTER_PUBLISH_MS);
+            go_sleep(true);
         }
     }
 }
@@ -288,15 +297,18 @@ void setup()
         cnt++;
         // Fall asleep if can't connect to the WiFi network
         if (cnt > 50)
-            go_sleep(0, 0);
+            go_sleep(false);
     }
 
     mqttClient.setServer(MQTT_SERVER, MQTT_SERVER_PORT);
     mqttClient.setCallback(callback);
 
     if (mqttClient.connect(HOSTNAME, MQTT_LOGIN, MQTT_PASSWORD,
-                           MQTT_WILL_TOPIC, MQTT_QOS, MQTT_RETAIN, MQTT_WILL_MESSAGE))
+                           MQTT_AVAILABILITY_TOPIC, MQTT_WILL_QOS, MQTT_WILL_RETAIN,
+                           MQTT_PAYLOAD_NOT_AVAILABLE))
     {
+        // Replaces a retained "offline" (LWT or HA automation after sensors expired)
+        mqttClient.publish(MQTT_AVAILABILITY_TOPIC, MQTT_PAYLOAD_AVAILABLE, true);
         mqttClient.subscribe(MQTT_SUBSCRIBE_TOPIC);
         // Send actual states
         mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_ON, true);
@@ -317,7 +329,7 @@ void setup()
     // Fall asleep if can't connect to the broker
     else
     {
-        go_sleep(0, 200);
+        go_sleep(false);
     }
 
     time_stamp_sleep = millis();
@@ -334,7 +346,7 @@ void loop()
     {
         if (millis() - time_stamp_sleep > SLEEP_AFTER_MS)
         {
-            go_sleep(0, 200);
+            go_sleep(false);
         }
     }
     else
@@ -364,7 +376,7 @@ void loop()
         // Fall asleep after some time if can't connect to the broker
         if (disconnected_time_stamp && millis() - disconnected_time_stamp > SLEEP_AFTER_DISCONNECT_MS)
         {
-            go_sleep(0, 200);
+            go_sleep(false);
         }
     }
 
