@@ -162,7 +162,7 @@ void test_discovery_switches()
 
 void test_discovery_bottom_template()
 {
-    TEST_ASSERT_EQUAL_STRING("{{ (value | float(0) - 0.33) | round(2, default=none) }}",
+    TEST_ASSERT_EQUAL_STRING("{{ (value | float - 0.33) | round(2) if value | is_number else none }}",
                              doc["cmps"]["bottom_water_temperature"]["val_tpl"].as<const char *>());
     for (size_t i = 0; i < EXPECTED_COUNT; i++)
     {
