@@ -22,6 +22,9 @@ DallasTemperature sensors(&oneWire);
 
 Adafruit_BME280 bme280;
 
+static const DeviceAddress upper_water_thermometer = UPPER_WATER_THERMOMETER_ADDR;
+static const DeviceAddress bottom_water_thermometer = BOTTOM_WATER_THERMOMETER_ADDR;
+
 ADC_MODE(ADC_VCC);
 
 static int vcc_mv;
@@ -203,6 +206,8 @@ void read_send_sensors_data()
     // Read data only if BME280 is connected
     if (bme280_ready)
     {
+        // Start a conversion in forced (sleep) mode; returns at once in normal mode
+        bme280.takeForcedMeasurement();
         bme280_temp = bme280.readTemperature();       // ˚C
         bme280_pres = bme280.readPressure() / 100.0F; // hPa
         bme280_hum = bme280.readHumidity();           // %
