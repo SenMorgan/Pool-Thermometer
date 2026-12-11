@@ -138,9 +138,11 @@ namespace pool
         return crc ^ 0xFFFFFFFFUL;
     }
 
-    bool discovery_needed(bool deep_sleep_wake, bool rtc_valid, uint32_t stored_crc, uint32_t current_crc)
+    bool discovery_needed(bool deep_sleep_wake, bool rtc_valid, uint32_t stored_crc, uint32_t current_crc,
+                          uint32_t wakes_since_publish, uint32_t refresh_wakes)
     {
-        return !(deep_sleep_wake && rtc_valid && stored_crc == current_crc);
+        return !(deep_sleep_wake && rtc_valid && stored_crc == current_crc) ||
+               wakes_since_publish >= refresh_wakes;
     }
 
     bool rssi_valid(int rssi)

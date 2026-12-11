@@ -45,6 +45,8 @@
 // Sensors in HA expire after this time without a message: 5 * (SLEEP_TIME_S + AWAKE_TIME_S),
 // checked by a static_assert in ha_discovery.h
 #define AVAILABILITY_TIMEOUT_S    170
+// Republish discovery about once an hour, in case the broker lost its retained messages
+#define DISCOVERY_REFRESH_WAKES   (3600 / (SLEEP_TIME_S + AWAKE_TIME_S))
 // Some delay to process MQTT messages before going to sleep
 #define SLEEP_AFTER_MS            2000
 // Time to wait before going to sleep if we loose connection to the broker

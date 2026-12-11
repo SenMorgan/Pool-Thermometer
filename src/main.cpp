@@ -43,6 +43,7 @@ static bool rtc_data_valid; // true only after a deep-sleep wake with a matching
 // Force declaration of static functions
 void set_bme280_normal_mode();
 void asleep_sensors();
+bool mqtt_connect();
 
 /**
  * @brief Read RTC memory, it is valid only after a deep-sleep wake
@@ -267,12 +268,14 @@ void low_battery_control(int vcc, int cutoff_voltage)
             control.light_on = false;
             digitalWrite(LIGHT_PIN, LOW);
             mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, MQTT_CMD_OFF, true);
-            // Change old retained messages to prevent disabling sleep mode
+            // Change the old retained command, so the light stays off on the next wake
             mqttClient.publish(MQTT_CMD_TOPIC_LIGHT, MQTT_CMD_OFF, true);
-            mqttClient.publish(MQTT_CMD_TOPIC_SLEEP, MQTT_CMD_ON, true);
         }
         if (!control.sleep_enabled)
         {
+            // Change the old retained command (light or user), so the next wake doesn't
+            // turn sleep off again just to be forced back to sleep
+            mqttClient.publish(MQTT_CMD_TOPIC_SLEEP, MQTT_CMD_ON, true);
             control.sleep_enabled = true;
             control.sleep_disabled_by_light = false;
             go_sleep(true);
@@ -334,20 +337,32 @@ bool publish_discovery()
 }
 
 /**
- * @brief Publish discovery and the retained sleep interval on a cold boot or when
- * the payload changed. No Serial (the pins are used by OneWire and the light): a
- * failure is retried on the next wake, because the CRC is stored only on success.
+ * @brief Publish discovery and the retained sleep interval on a cold boot, when the
+ * payload changed or every DISCOVERY_REFRESH_WAKES wakes. No Serial (the pins are used
+ * by OneWire and the light): a failure is retried on the next wake, because the CRC
+ * is stored only on success.
  */
 void update_discovery()
 {
     const uint32_t crc = discovery_crc();
     const bool deep_sleep_wake = ESP.getResetInfoPtr()->reason == REASON_DEEP_SLEEP_AWAKE;
-    if (!pool::discovery_needed(deep_sleep_wake, rtc_data_valid, rtc_data.discovery_crc, crc))
+    if (!pool::discovery_needed(deep_sleep_wake, rtc_data_valid, rtc_data.discovery_crc, crc,
+                                rtc_data.discovery_age, DISCOVERY_REFRESH_WAKES))
+    {
+        rtc_data.discovery_age++;
         return;
+    }
 
     if (publish_discovery() &&
         mqttClient.publish(MQTT_SLEEP_TIME_TOPIC, HA_STR(SLEEP_TIME_S), true))
+    {
         rtc_data.discovery_crc = crc;
+        rtc_data.discovery_age = 0;
+    }
+    // An aborted publish closes the socket and the broker fires the LWT:
+    // reconnect so "online" is restored and the retained commands still arrive
+    if (!mqttClient.connected())
+        mqtt_connect();
 }
 
 /**
@@ -420,8 +435,9 @@ void setup()
         }
 #endif
 
-        read_send_sensors_data();
+        // Discovery first: HA must know the entities before their non-retained values arrive
         update_discovery();
+        read_send_sensors_data();
     }
     // Fall asleep if can't connect to the broker
     else

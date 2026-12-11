@@ -251,10 +251,13 @@ void test_crc32_chunked()
     TEST_ASSERT_EQUAL_HEX32(0xCBF43926, pool::crc32_final(c));
 }
 
-void test_discovery_needed_skips_same_on_sleep_wake() { TEST_ASSERT_FALSE(pool::discovery_needed(true, true, 0x1234, 0x1234)); }
-void test_discovery_needed_on_cold_boot() { TEST_ASSERT_TRUE(pool::discovery_needed(false, true, 0x1234, 0x1234)); }
-void test_discovery_needed_rtc_garbage() { TEST_ASSERT_TRUE(pool::discovery_needed(true, false, 0x1234, 0x1234)); }
-void test_discovery_needed_on_change() { TEST_ASSERT_TRUE(pool::discovery_needed(true, true, 0x1234, 0x5678)); }
+void test_discovery_needed_skips_same_on_sleep_wake() { TEST_ASSERT_FALSE(pool::discovery_needed(true, true, 0x1234, 0x1234, 5, 100)); }
+void test_discovery_needed_on_cold_boot() { TEST_ASSERT_TRUE(pool::discovery_needed(false, true, 0x1234, 0x1234, 5, 100)); }
+void test_discovery_needed_rtc_garbage() { TEST_ASSERT_TRUE(pool::discovery_needed(true, false, 0x1234, 0x1234, 5, 100)); }
+void test_discovery_needed_on_change() { TEST_ASSERT_TRUE(pool::discovery_needed(true, true, 0x1234, 0x5678, 5, 100)); }
+// Broker lost its retained messages or the device was deleted in HA: refresh periodically
+void test_discovery_needed_periodic_refresh() { TEST_ASSERT_TRUE(pool::discovery_needed(true, true, 0x1234, 0x1234, 100, 100)); }
+void test_discovery_needed_before_refresh() { TEST_ASSERT_FALSE(pool::discovery_needed(true, true, 0x1234, 0x1234, 99, 100)); }
 
 void test_rssi_valid()
 {
@@ -304,6 +307,8 @@ int main()
     RUN_TEST(test_discovery_needed_on_cold_boot);
     RUN_TEST(test_discovery_needed_rtc_garbage);
     RUN_TEST(test_discovery_needed_on_change);
+    RUN_TEST(test_discovery_needed_periodic_refresh);
+    RUN_TEST(test_discovery_needed_before_refresh);
     RUN_TEST(test_rssi_valid);
     return UNITY_END();
 }
