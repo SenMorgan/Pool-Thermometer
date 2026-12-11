@@ -21,6 +21,10 @@ struct RtcData
     uint32_t awake_ms;      // millis() just before the previous deep sleep
     uint32_t discovery_crc; // CRC32 of the last successfully published discovery payload
     uint32_t discovery_age; // wakes since the last successful discovery publish
+    float ocv_ema_mv;       // smoothed battery OCV estimate, 0 = none yet
+    float air_temp_c;       // BME280 temperature of the previous wake, NaN = none
+    uint32_t sleep_tier;    // current adaptive sleep tier
+    uint32_t sleep_tier_published; // tier last published to sleep_time, UINT32_MAX = none
 };
 
 #endif // POOL_THERMOMETER_RTC_DATA_H

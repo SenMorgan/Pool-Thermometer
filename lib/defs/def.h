@@ -32,21 +32,23 @@
 #define MQTT_STATE_TOPIC_SLEEP    DEFAULT_TOPIC "state/sleep"
 // Diagnostic sensors
 #define MQTT_RSSI_TOPIC            DEFAULT_TOPIC "rssi"
-#define MQTT_SLEEP_TIME_TOPIC      DEFAULT_TOPIC "sleep_time" // retained
+#define MQTT_SLEEP_TIME_TOPIC      DEFAULT_TOPIC "sleep_time" // retained, current sleep tier
+#define MQTT_SOC_TOPIC             DEFAULT_TOPIC "soc"
+#define MQTT_VCC_REST_TOPIC        DEFAULT_TOPIC "vcc_rest"
 #define MQTT_CMD_ON               "1"
 #define MQTT_CMD_OFF              "0"
 
-// Deep sleep interval in seconds: 30 s while testing the new firmware.
-// SLEEP_TIME_S and AVAILABILITY_TIMEOUT_S must stay plain integer literals:
-// they are stringified into the discovery JSON.
-#define SLEEP_TIME_S              30
+// Longest deep sleep interval in seconds (last of SLEEP_TIERS_S below)
+#define MAX_SLEEP_TIME_S          600
 // Typical awake time per cycle in seconds (rounded up, see the debug awake time build)
-#define AWAKE_TIME_S              4
-// Sensors in HA expire after this time without a message: 5 * (SLEEP_TIME_S + AWAKE_TIME_S),
-// checked by a static_assert in ha_discovery.h
-#define AVAILABILITY_TIMEOUT_S    170
-// Republish discovery about once an hour, in case the broker lost its retained messages
-#define DISCOVERY_REFRESH_WAKES   (3600 / (SLEEP_TIME_S + AWAKE_TIME_S))
+#define AWAKE_TIME_S              7
+// Sensors in HA expire after this time without a message: 3 * (MAX_SLEEP_TIME_S + AWAKE_TIME_S),
+// so three wakes can be missed at the longest tier. Plain integer literal: it is
+// stringified into the discovery JSON; checked by static_asserts.
+#define AVAILABILITY_TIMEOUT_S    1821
+// Republish discovery every N wakes (1 h at 60 s, 8 h at 600 s), in case the broker
+// lost its retained messages
+#define DISCOVERY_REFRESH_WAKES   50
 // Some delay to process MQTT messages before going to sleep
 #define SLEEP_AFTER_MS            2000
 // Time to wait before going to sleep if we loose connection to the broker
@@ -61,6 +63,21 @@
 #define VCC_CORR_COEFFICIENT      0.958
 // Resulted offset in millivolts
 #define VCC_CORR_OFFSET_MV        32.4
+// Adaptive deep sleep: tier N is used while the battery rest voltage (OCV estimate)
+// is >= SLEEP_TIER_MIN_MV[N]; the last tier has no lower limit. A step to a shorter
+// interval needs SLEEP_TIER_HYST_MV more, a step to a longer one happens at once.
+#define SLEEP_TIERS_S             {60, 120, 300, 600}
+#define SLEEP_TIER_MIN_MV         {3850, 3750, 3690}
+#define SLEEP_TIER_HYST_MV        30
+// Battery rest voltage: read before WiFi starts, still under the boot / RF calibration
+// current. The drop I * R(T) is added back, R grows in the cold (BME280 temperature).
+// Estimates: calibrate from the vcc_rest and bme280/temp history.
+#define BOOT_CURRENT_MA           70
+#define BATTERY_R25_MOHM          100
+#define BATTERY_R_TEMP_COEF       0.04f  // relative resistance increase per K below 25 C
+// Smoothing of the OCV estimate between wakes
+#define BATTERY_EMA_ALPHA         0.25f
+
 // Light voltage cutoff: ~0-5 % SoC, with margin for the sag under the light load
 #define LIGHT_CUTOFF_MV           3500
 

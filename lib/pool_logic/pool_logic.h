@@ -39,6 +39,39 @@ namespace pool
     uint64_t sleep_duration_us(uint32_t seconds);
 
     /**
+     * @brief Battery state of charge from its open-circuit voltage (18650 Li-ion
+     * table, linear interpolation), clamped to 0-100 %
+     */
+    int soc_from_mv(int ocv_mv);
+
+    /**
+     * @brief Estimate the open-circuit voltage from a reading taken under a known
+     * small current: add back I * R(T), R(T) = R25 * (1 + coef * (25 - T)).
+     * T is clamped to [-20, 45] C; NaN (no BME280) is treated as 25 C.
+     */
+    int ocv_estimate_mv(int measured_mv, float temp_c, uint16_t current_ma, uint16_t r25_mohm, float r_temp_coef);
+
+    /**
+     * @brief Exponential moving average
+     */
+    float ema(float prev, float sample, float alpha);
+
+    /**
+     * @brief Sleep tier for a voltage, without hysteresis (0 = shortest interval)
+     */
+    uint8_t sleep_tier_for_mv(int ocv_mv);
+
+    /**
+     * @brief Next sleep tier: longer at once, shorter only with SLEEP_TIER_HYST_MV margin
+     */
+    uint8_t next_sleep_tier(uint8_t current_tier, int ocv_mv);
+
+    /**
+     * @brief Deep sleep interval of a tier in seconds (out of range: the longest)
+     */
+    uint32_t sleep_tier_seconds(uint8_t tier);
+
+    /**
      * @brief Commands received on the retained set/light and set/sleep topics
      */
     enum class Command : uint8_t

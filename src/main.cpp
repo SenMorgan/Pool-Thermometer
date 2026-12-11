@@ -28,7 +28,8 @@ static const DeviceAddress bottom_water_thermometer = BOTTOM_WATER_THERMOMETER_A
 
 ADC_MODE(ADC_VCC);
 
-static int vcc_mv;
+static int vcc_mv;      // under load (WiFi on): used for the light cutoff
+static int vcc_rest_mv; // before WiFi starts: used for SoC and the sleep tier
 static float upper_water_sensor_temp, bottom_water_sensor_temp;
 static float bme280_temp, bme280_hum, bme280_pres;
 static uint8_t bme280_ready;
@@ -44,6 +45,7 @@ static bool rtc_data_valid; // true only after a deep-sleep wake with a matching
 void set_bme280_normal_mode();
 void asleep_sensors();
 bool mqtt_connect();
+int read_filter_vcc();
 
 /**
  * @brief Read RTC memory, it is valid only after a deep-sleep wake
@@ -54,7 +56,53 @@ void read_rtc_data()
     rtc_data_valid = ESP.getResetInfoPtr()->reason == REASON_DEEP_SLEEP_AWAKE &&
                      rtc_data.magic == RTC_DATA_MAGIC;
     if (!rtc_data_valid)
+    {
         memset(&rtc_data, 0, sizeof(rtc_data));
+        rtc_data.air_temp_c = NAN;
+        rtc_data.sleep_tier_published = UINT32_MAX;
+    }
+}
+
+/**
+ * @brief Read the battery at rest, before WiFi starts, and choose the sleep tier.
+ * The reading is still under the boot / RF calibration current: the drop is added
+ * back using the BME280 temperature of the previous wake (BME280 isn't started yet).
+ */
+void read_battery_at_rest()
+{
+    vcc_rest_mv = read_filter_vcc();
+    const int ocv = pool::ocv_estimate_mv(vcc_rest_mv, rtc_data.air_temp_c, BOOT_CURRENT_MA,
+                                          BATTERY_R25_MOHM, BATTERY_R_TEMP_COEF);
+    if (rtc_data_valid && rtc_data.ocv_ema_mv > 0)
+    {
+        rtc_data.ocv_ema_mv = pool::ema(rtc_data.ocv_ema_mv, ocv, BATTERY_EMA_ALPHA);
+        rtc_data.sleep_tier = pool::next_sleep_tier(rtc_data.sleep_tier, lroundf(rtc_data.ocv_ema_mv));
+    }
+    else
+    {
+        // Cold boot: no history, no hysteresis
+        rtc_data.ocv_ema_mv = ocv;
+        rtc_data.sleep_tier = pool::sleep_tier_for_mv(ocv);
+    }
+}
+
+/**
+ * @brief Publish the battery state of this wake and the sleep interval if it changed
+ */
+void publish_battery_state()
+{
+    static char buff[12];
+    sprintf(buff, "%d", vcc_rest_mv);
+    mqttClient.publish(MQTT_VCC_REST_TOPIC, buff);
+    sprintf(buff, "%d", pool::soc_from_mv(lroundf(rtc_data.ocv_ema_mv)));
+    mqttClient.publish(MQTT_SOC_TOPIC, buff);
+
+    if (rtc_data.sleep_tier_published != rtc_data.sleep_tier)
+    {
+        sprintf(buff, "%u", pool::sleep_tier_seconds(rtc_data.sleep_tier));
+        if (mqttClient.publish(MQTT_SLEEP_TIME_TOPIC, buff, true))
+            rtc_data.sleep_tier_published = rtc_data.sleep_tier;
+    }
 }
 
 /**
@@ -83,7 +131,7 @@ void go_sleep(bool publish_state)
         mqttClient.disconnect();
     delay(GO_SLEEP_SETTLE_MS);
     write_rtc_data();
-    ESP.deepSleep(pool::sleep_duration_us(SLEEP_TIME_S));
+    ESP.deepSleep(pool::sleep_duration_us(pool::sleep_tier_seconds(rtc_data.sleep_tier)));
 }
 
 /**
@@ -337,7 +385,7 @@ bool publish_discovery()
 }
 
 /**
- * @brief Publish discovery and the retained sleep interval on a cold boot, when the
+ * @brief Publish discovery on a cold boot, when the
  * payload changed or every DISCOVERY_REFRESH_WAKES wakes. No Serial (the pins are used
  * by OneWire and the light): a failure is retried on the next wake, because the CRC
  * is stored only on success.
@@ -353,11 +401,12 @@ void update_discovery()
         return;
     }
 
-    if (publish_discovery() &&
-        mqttClient.publish(MQTT_SLEEP_TIME_TOPIC, HA_STR(SLEEP_TIME_S), true))
+    if (publish_discovery())
     {
         rtc_data.discovery_crc = crc;
         rtc_data.discovery_age = 0;
+        // Republish the retained sleep interval too, in case the broker lost it
+        rtc_data.sleep_tier_published = UINT32_MAX;
     }
     // An aborted publish closes the socket and the broker fires the LWT:
     // reconnect so "online" is restored and the retained commands still arrive
@@ -391,6 +440,7 @@ bool mqtt_connect()
 void setup()
 {
     read_rtc_data();
+    read_battery_at_rest();
 
     pinMode(LIGHT_PIN, OUTPUT);
     digitalWrite(LIGHT_PIN, LOW);
@@ -437,7 +487,11 @@ void setup()
 
         // Discovery first: HA must know the entities before their non-retained values arrive
         update_discovery();
+        publish_battery_state();
         read_send_sensors_data();
+        // For the battery temperature compensation on the next wake
+        if (bme280_ready && pool::in_range(bme280_temp, -40.0f, 80.0f))
+            rtc_data.air_temp_c = bme280_temp;
     }
     // Fall asleep if can't connect to the broker
     else
