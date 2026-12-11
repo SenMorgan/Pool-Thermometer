@@ -7,8 +7,10 @@
  *
  */
 
-#ifndef _DEF_H_
-#define _DEF_H_
+#ifndef POOL_THERMOMETER_DEF_H
+#define POOL_THERMOMETER_DEF_H
+
+// Macros only: this header is also included by the native host tests
 
 // MQTT definitions
 #define DEFAULT_TOPIC             "/pool-thermometer/"
@@ -54,7 +56,8 @@
 #define ONE_WIRE_BUS 1
 #define LIGHT_PIN    3
 
-DeviceAddress upper_water_thermometer = {0x28, 0x8A, 0xBC, 0x48, 0xF6, 0xFC, 0x3C, 0x3C};
-DeviceAddress bottom_water_thermometer = {0x28, 0xB1, 0x44, 0x48, 0xF6, 0xA6, 0x3C, 0x21};
+// DS18B20 ROM addresses, used in main.cpp
+#define UPPER_WATER_THERMOMETER_ADDR  {0x28, 0x8A, 0xBC, 0x48, 0xF6, 0xFC, 0x3C, 0x3C}
+#define BOTTOM_WATER_THERMOMETER_ADDR {0x28, 0xB1, 0x44, 0x48, 0xF6, 0xA6, 0x3C, 0x21}
 
-#endif // _DEF_H_c
+#endif // POOL_THERMOMETER_DEF_H

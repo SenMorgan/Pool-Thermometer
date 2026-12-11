@@ -26,7 +26,7 @@ There is no linter config.
 - [src/main.cpp](src/main.cpp) — hardware and MQTT I/O.
 - [lib/pool_logic/](lib/pool_logic/) — pure decision logic (reading validation, VCC averaging, ...). No Arduino headers allowed, so it compiles in the native test environment; put new testable logic here.
 - [lib/defs/rtc_data.h](lib/defs/rtc_data.h) — struct kept in RTC user memory across deep sleep (offset 32 blocks; blocks 0-31 belong to eboot/OTA). Trusted only after a deep-sleep wake with a matching magic.
-- [lib/defs/def.h](lib/defs/def.h) — MQTT topics, timing constants, VCC calibration, pin assignments, and the hard-coded DS18B20 ROM addresses. It *defines* (not just declares) the `DeviceAddress` arrays, so include it from only one translation unit.
+- [lib/defs/def.h](lib/defs/def.h) — MQTT topics, timing constants, VCC calibration, pin assignments, and the hard-coded DS18B20 ROM addresses (as initializer macros; the arrays live in `main.cpp`). Keep it macros-only with no includes: the native tests include it.
 - `platformio_override.ini` — personal settings, ignored by git: WiFi, MQTT broker, hostname and OTA password, passed as `-D` build flags, plus the OTA `--auth` upload flag. To set it up, copy [platformio_override.ini.example](platformio_override.ini.example) and fill it in. The `[env] build_flags` in [platformio.ini](platformio.ini) hold empty placeholders so the project still compiles without the file. Never put secrets into tracked files.
 
 ## Runtime behavior
