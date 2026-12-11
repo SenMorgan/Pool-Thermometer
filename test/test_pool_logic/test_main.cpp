@@ -60,6 +60,181 @@ void test_vcc_empty_is_zero()
 void test_sleep_us() { TEST_ASSERT_EQUAL_UINT64(120000000ULL, pool::sleep_duration_us(120)); }
 void test_sleep_us_no_overflow() { TEST_ASSERT_EQUAL_UINT64(4000000000ULL, pool::sleep_duration_us(4000)); }
 
+// ---------------------------------------------------------------- commands
+
+using pool::Command;
+
+static bool no_actions(const pool::ControlActions &a)
+{
+    return !a.light_changed && !a.publish_sleep_state && !a.bme_normal_mode && !a.go_sleep;
+}
+
+void test_default_state()
+{
+    pool::ControlState s;
+    TEST_ASSERT_FALSE(s.light_on);
+    TEST_ASSERT_TRUE(s.sleep_enabled);
+    TEST_ASSERT_FALSE(s.sleep_disabled_by_light);
+}
+
+void test_light_on_disables_sleep()
+{
+    pool::ControlState s;
+    auto a = pool::apply_command(s, Command::LightOn);
+    TEST_ASSERT_TRUE(s.light_on);
+    TEST_ASSERT_FALSE(s.sleep_enabled);
+    TEST_ASSERT_TRUE(s.sleep_disabled_by_light);
+    TEST_ASSERT_TRUE(a.light_changed && a.publish_sleep_state && a.bme_normal_mode);
+    TEST_ASSERT_FALSE(a.go_sleep);
+}
+
+void test_light_off_restores_sleep_disabled_by_light()
+{
+    pool::ControlState s;
+    pool::apply_command(s, Command::LightOn);
+    auto a = pool::apply_command(s, Command::LightOff);
+    TEST_ASSERT_FALSE(s.light_on);
+    TEST_ASSERT_TRUE(s.sleep_enabled);
+    TEST_ASSERT_FALSE(s.sleep_disabled_by_light);
+    TEST_ASSERT_TRUE(a.light_changed && a.publish_sleep_state);
+    TEST_ASSERT_FALSE(a.go_sleep);
+}
+
+void test_light_off_keeps_sleep_disabled_by_user()
+{
+    pool::ControlState s;
+    pool::apply_command(s, Command::SleepOff);
+    pool::apply_command(s, Command::LightOn);
+    auto a = pool::apply_command(s, Command::LightOff);
+    TEST_ASSERT_FALSE(s.sleep_enabled);
+    TEST_ASSERT_TRUE(a.light_changed);
+    TEST_ASSERT_FALSE(a.publish_sleep_state);
+}
+
+void test_refused_sleep_on_applies_after_light_off()
+{
+    pool::ControlState s;
+    pool::apply_command(s, Command::SleepOff);
+    pool::apply_command(s, Command::LightOn);
+    pool::apply_command(s, Command::SleepOn);
+    auto a = pool::apply_command(s, Command::LightOff);
+    TEST_ASSERT_TRUE(s.sleep_enabled);
+    TEST_ASSERT_TRUE(a.publish_sleep_state);
+}
+
+void test_sleep_on_refused_while_light_on()
+{
+    pool::ControlState s;
+    pool::apply_command(s, Command::LightOn);
+    auto a = pool::apply_command(s, Command::SleepOn);
+    TEST_ASSERT_FALSE(s.sleep_enabled);
+    TEST_ASSERT_TRUE(s.light_on);
+    TEST_ASSERT_TRUE(a.publish_sleep_state);
+    TEST_ASSERT_FALSE(a.go_sleep);
+}
+
+void test_sleep_on_goes_to_sleep()
+{
+    pool::ControlState s;
+    pool::apply_command(s, Command::SleepOff);
+    auto a = pool::apply_command(s, Command::SleepOn);
+    TEST_ASSERT_TRUE(s.sleep_enabled);
+    TEST_ASSERT_TRUE(a.go_sleep);
+}
+
+void test_sleep_off_keeps_board_awake()
+{
+    pool::ControlState s;
+    auto a = pool::apply_command(s, Command::SleepOff);
+    TEST_ASSERT_FALSE(s.sleep_enabled);
+    TEST_ASSERT_FALSE(s.sleep_disabled_by_light);
+    TEST_ASSERT_TRUE(a.publish_sleep_state && a.bme_normal_mode);
+}
+
+void test_repeated_commands_are_noops()
+{
+    pool::ControlState s;
+    pool::apply_command(s, Command::LightOn);
+    TEST_ASSERT_TRUE(no_actions(pool::apply_command(s, Command::LightOn)));
+    pool::ControlState t;
+    pool::apply_command(t, Command::SleepOff);
+    TEST_ASSERT_TRUE(no_actions(pool::apply_command(t, Command::SleepOff)));
+    pool::ControlState u;
+    TEST_ASSERT_TRUE(no_actions(pool::apply_command(u, Command::SleepOn)));
+    TEST_ASSERT_TRUE(no_actions(pool::apply_command(u, Command::LightOff)));
+}
+
+static void assert_light_on_user_awake(pool::ControlState &s)
+{
+    TEST_ASSERT_TRUE(s.light_on);
+    TEST_ASSERT_FALSE(s.sleep_enabled);
+    TEST_ASSERT_FALSE(s.sleep_disabled_by_light);
+    pool::apply_command(s, Command::LightOff);
+    TEST_ASSERT_FALSE(s.sleep_enabled);
+}
+
+void test_retained_order_light_then_sleep_off()
+{
+    pool::ControlState s;
+    pool::apply_command(s, Command::LightOn);
+    pool::apply_command(s, Command::SleepOff);
+    assert_light_on_user_awake(s);
+}
+
+void test_retained_order_sleep_off_then_light()
+{
+    pool::ControlState s;
+    pool::apply_command(s, Command::SleepOff);
+    pool::apply_command(s, Command::LightOn);
+    assert_light_on_user_awake(s);
+}
+
+void test_retained_order_light_then_sleep_on()
+{
+    // Retained set/light=1 and set/sleep=1: light wins, sleep resumes after light off
+    pool::ControlState s;
+    pool::apply_command(s, Command::LightOn);
+    pool::apply_command(s, Command::SleepOn);
+    TEST_ASSERT_FALSE(s.sleep_enabled);
+    pool::apply_command(s, Command::LightOff);
+    TEST_ASSERT_TRUE(s.sleep_enabled);
+}
+
+// ---------------------------------------------------------------- payloads
+
+static bool parse(const char *str, bool &on)
+{
+    size_t len = 0;
+    while (str[len])
+        len++;
+    return pool::parse_on_off((const uint8_t *)str, (unsigned int)len, on);
+}
+
+void test_parse_on_off_accepts()
+{
+    bool on = false;
+    TEST_ASSERT_TRUE(parse("1", on));
+    TEST_ASSERT_TRUE(on);
+    TEST_ASSERT_TRUE(parse("0", on));
+    TEST_ASSERT_FALSE(on);
+}
+
+void test_parse_on_off_rejects_ha_defaults()
+{
+    bool on = false;
+    TEST_ASSERT_FALSE(parse("ON", on));
+    TEST_ASSERT_FALSE(parse("OFF", on));
+    TEST_ASSERT_FALSE(parse("true", on));
+    TEST_ASSERT_FALSE(parse("10", on));
+}
+
+void test_parse_on_off_rejects_empty_retained()
+{
+    bool on = false;
+    TEST_ASSERT_FALSE(pool::parse_on_off(nullptr, 0, on));
+    TEST_ASSERT_FALSE(parse("", on));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -77,5 +252,20 @@ int main()
     RUN_TEST(test_vcc_empty_is_zero);
     RUN_TEST(test_sleep_us);
     RUN_TEST(test_sleep_us_no_overflow);
+    RUN_TEST(test_default_state);
+    RUN_TEST(test_light_on_disables_sleep);
+    RUN_TEST(test_light_off_restores_sleep_disabled_by_light);
+    RUN_TEST(test_light_off_keeps_sleep_disabled_by_user);
+    RUN_TEST(test_refused_sleep_on_applies_after_light_off);
+    RUN_TEST(test_sleep_on_refused_while_light_on);
+    RUN_TEST(test_sleep_on_goes_to_sleep);
+    RUN_TEST(test_sleep_off_keeps_board_awake);
+    RUN_TEST(test_repeated_commands_are_noops);
+    RUN_TEST(test_retained_order_light_then_sleep_off);
+    RUN_TEST(test_retained_order_sleep_off_then_light);
+    RUN_TEST(test_retained_order_light_then_sleep_on);
+    RUN_TEST(test_parse_on_off_accepts);
+    RUN_TEST(test_parse_on_off_rejects_ha_defaults);
+    RUN_TEST(test_parse_on_off_rejects_empty_retained);
     return UNITY_END();
 }

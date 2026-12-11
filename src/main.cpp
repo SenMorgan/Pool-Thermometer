@@ -27,7 +27,9 @@ ADC_MODE(ADC_VCC);
 static int vcc_mv;
 static float upper_water_sensor_temp, bottom_water_sensor_temp;
 static float bme280_temp, bme280_hum, bme280_pres;
-static uint8_t bme280_ready, sleep_enabled = 1, light_enabled;
+static uint8_t bme280_ready;
+// Light and sleep state, rebuilt from retained commands on every wake
+static pool::ControlState control;
 static uint32_t time_stamp_sleep, time_stamp_publish, disconnected_time_stamp;
 
 // RTC memory content, read once in setup()
@@ -71,59 +73,43 @@ void go_sleep(uint8_t publish_flag, uint32_t delay_before_sleep)
 }
 
 /**
+ * @brief Perform the side effects of a command, in a fixed order
+ */
+void apply_actions(const pool::ControlActions &a)
+{
+    if (a.light_changed)
+    {
+        digitalWrite(LIGHT_PIN, control.light_on ? HIGH : LOW);
+        mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, control.light_on ? MQTT_CMD_ON : MQTT_CMD_OFF, true);
+    }
+    // Sleep is off now, so power consumption doesn't matter: read BME280 continuously
+    if (a.bme_normal_mode)
+        set_bme280_normal_mode();
+    if (a.publish_sleep_state)
+    {
+        mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, control.sleep_enabled ? MQTT_CMD_ON : MQTT_CMD_OFF, true);
+        // Sleep was turned back on (light off): loop() sleeps after SLEEP_AFTER_MS
+        if (control.sleep_enabled && !a.go_sleep)
+            time_stamp_sleep = millis();
+    }
+    if (a.go_sleep)
+        go_sleep(1, DELAY_AFTER_PUBLISH_MS);
+}
+
+/**
  * @brief MQTT Callback
  */
-void callback(String topic, byte *payload, uint16_t length)
+void callback(char *topic, byte *payload, unsigned int length)
 {
-    String msgString = "";
-    for (uint16_t i = 0; i < length; i++)
-        msgString += (char)payload[i];
+    bool on;
+    // Ignore anything but "1"/"0", e.g. an empty payload clearing a retained message
+    if (!pool::parse_on_off(payload, length, on))
+        return;
 
-    // Light control topic
-    if (topic == MQTT_CMD_TOPIC_LIGHT)
-    {
-        if (msgString == MQTT_CMD_ON && !light_enabled)
-        {
-            digitalWrite(LIGHT_PIN, HIGH);
-            mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, MQTT_CMD_ON, true);
-            light_enabled = 1;
-            // Disable sleep mode to keep GPIOs active
-            sleep_enabled = 0;
-            mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_OFF, true);
-            // Switch BME280 to normal mode, because now we don't care about consumption
-            set_bme280_normal_mode();
-        }
-        else if (msgString == MQTT_CMD_OFF && light_enabled)
-        {
-            digitalWrite(LIGHT_PIN, LOW);
-            mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, MQTT_CMD_OFF, true);
-            light_enabled = 0;
-        }
-    }
-    // Sleep mode control topic
-    else if (topic == MQTT_CMD_TOPIC_SLEEP)
-    {
-        if (msgString == MQTT_CMD_ON && !sleep_enabled)
-        {
-            // Go to sleep only if light is not enabled
-            if (!light_enabled)
-            {
-                go_sleep(1, DELAY_AFTER_PUBLISH_MS);
-            }
-            // Send back info that sleep mode state was not changed
-            else
-            {
-                mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_OFF, true);
-            }
-        }
-        else if (msgString == MQTT_CMD_OFF && sleep_enabled)
-        {
-            sleep_enabled = 0;
-            mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_OFF, true);
-            // Switch BME280 to normal mode, because now we don't care about consumption
-            set_bme280_normal_mode();
-        }
-    }
+    if (strcmp(topic, MQTT_CMD_TOPIC_LIGHT) == 0)
+        apply_actions(pool::apply_command(control, on ? pool::Command::LightOn : pool::Command::LightOff));
+    else if (strcmp(topic, MQTT_CMD_TOPIC_SLEEP) == 0)
+        apply_actions(pool::apply_command(control, on ? pool::Command::SleepOn : pool::Command::SleepOff));
 }
 
 /**
@@ -255,17 +241,19 @@ void low_battery_control(int vcc, int cutoff_voltage)
 {
     if (vcc < cutoff_voltage)
     {
-        if (light_enabled)
+        if (control.light_on)
         {
-            light_enabled = 0;
+            control.light_on = false;
             digitalWrite(LIGHT_PIN, LOW);
             mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, MQTT_CMD_OFF, true);
             // Change old retained messages to prevent disabling sleep mode
             mqttClient.publish(MQTT_CMD_TOPIC_LIGHT, MQTT_CMD_OFF, true);
             mqttClient.publish(MQTT_CMD_TOPIC_SLEEP, MQTT_CMD_ON, true);
         }
-        if (!sleep_enabled)
+        if (!control.sleep_enabled)
         {
+            control.sleep_enabled = true;
+            control.sleep_disabled_by_light = false;
             go_sleep(1, DELAY_AFTER_PUBLISH_MS);
         }
     }
@@ -342,7 +330,7 @@ void loop()
     low_battery_control(vcc_mv, LIGHT_CUTOFF_MV);
 
     // If sleep mode enabled, wait for retained messages from broker
-    if (sleep_enabled)
+    if (control.sleep_enabled)
     {
         if (millis() - time_stamp_sleep > SLEEP_AFTER_MS)
         {
