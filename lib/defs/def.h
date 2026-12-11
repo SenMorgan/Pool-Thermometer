@@ -12,6 +12,9 @@
 
 // Macros only: this header is also included by the native host tests
 
+// Firmware version, reported to Home Assistant via MQTT discovery
+#define FIRMWARE_VERSION "1.1.0"
+
 // MQTT definitions
 #define DEFAULT_TOPIC             "/pool-thermometer/"
 // Only the commands, so the device doesn't receive its own publications back
@@ -27,17 +30,27 @@
 #define MQTT_STATE_TOPIC_LIGHT    DEFAULT_TOPIC "state/light"
 #define MQTT_CMD_TOPIC_SLEEP      DEFAULT_TOPIC "set/sleep"
 #define MQTT_STATE_TOPIC_SLEEP    DEFAULT_TOPIC "state/sleep"
+// Diagnostic sensors
+#define MQTT_RSSI_TOPIC            DEFAULT_TOPIC "rssi"
+#define MQTT_SLEEP_TIME_TOPIC      DEFAULT_TOPIC "sleep_time" // retained
 #define MQTT_CMD_ON               "1"
 #define MQTT_CMD_OFF              "0"
 
-// The time the board will be in deep sleep mode
-#define SLEEP_STEP_MS             120000    // 2 minutes
+// Deep sleep interval in seconds: 30 s while testing the new firmware.
+// SLEEP_TIME_S and AVAILABILITY_TIMEOUT_S must stay plain integer literals:
+// they are stringified into the discovery JSON.
+#define SLEEP_TIME_S              30
+// Typical awake time per cycle in seconds (rounded up, see the debug awake time build)
+#define AWAKE_TIME_S              4
+// Sensors in HA expire after this time without a message: 5 * (SLEEP_TIME_S + AWAKE_TIME_S),
+// checked by a static_assert in ha_discovery.h
+#define AVAILABILITY_TIMEOUT_S    170
 // Some delay to process MQTT messages before going to sleep
 #define SLEEP_AFTER_MS            2000
 // Time to wait before going to sleep if we loose connection to the broker
 #define SLEEP_AFTER_DISCONNECT_MS 120000
-// Interval between sensor readings and publish in non-sleep mode
-#define PUBLISH_INTERVAL_MS       10000
+// Interval between sensor readings and publish in non-sleep mode, seconds
+#define PUBLISH_INTERVAL_S        10
 // Interval between MQTT reconnect attempts while awake
 #define MQTT_RECONNECT_INTERVAL_MS 5000
 // TCP stack settle time after MQTT disconnect, before deep sleep

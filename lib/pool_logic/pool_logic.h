@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 namespace pool
@@ -82,5 +83,24 @@ namespace pool
      * @return false for anything else (empty retained payload, "ON", "true"...)
      */
     bool parse_on_off(const uint8_t *payload, unsigned int len, bool &on);
+
+    /**
+     * @brief CRC-32 (IEEE, reflected) over data, can be called chunk by chunk.
+     * Start with 0xFFFFFFFF and finish with crc32_final().
+     */
+    uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len);
+    uint32_t crc32_final(uint32_t crc);
+
+    /**
+     * @brief Whether the retained discovery config must be (re)published.
+     * Skipped only on a deep-sleep wake with valid RTC memory holding the CRC of
+     * the same payload, i.e. it is sent on a cold boot and after any change.
+     */
+    bool discovery_needed(bool deep_sleep_wake, bool rtc_valid, uint32_t stored_crc, uint32_t current_crc);
+
+    /**
+     * @brief WiFi.RSSI() returns 31 on error, a valid value is negative
+     */
+    bool rssi_valid(int rssi);
 
 } // namespace pool
