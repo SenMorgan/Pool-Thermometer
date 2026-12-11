@@ -1,3 +1,11 @@
+/**
+ * @file main.cpp
+ * @brief Pool thermometer: wakes from deep sleep, publishes the water and air
+ * readings and the battery state over MQTT (with Home Assistant discovery),
+ * applies the retained light/sleep commands and sleeps for an interval that
+ * depends on the battery charge. See CLAUDE.md for the wake cycle.
+ */
+
 #include <Arduino.h>
 #include <ArduinoOTA.h>
 #include <ESP8266WiFi.h>
@@ -41,7 +49,7 @@ static uint32_t time_stamp_sleep, time_stamp_publish, time_stamp_reconnect, disc
 static RtcData rtc_data;
 static bool rtc_data_valid; // true only after a deep-sleep wake with a matching magic
 
-// Force declaration of static functions
+// Forward declarations
 void set_bme280_normal_mode();
 void asleep_sensors();
 bool mqtt_connect();
@@ -125,8 +133,8 @@ void go_sleep(bool publish_state)
     asleep_sensors();
     if (publish_state)
         mqttClient.publish(MQTT_STATE_TOPIC_SLEEP, MQTT_CMD_ON, true);
-    // Send DISCONNECT so the broker doesn't fire the LWT; stopping the client also
-    // flushes the pending publications to the network
+    // Send DISCONNECT so the broker doesn't fire the LWT; disconnect() also stops the
+    // TCP client, which flushes the pending publications to the network
     if (mqttClient.connected())
         mqttClient.disconnect();
     delay(GO_SLEEP_SETTLE_MS);
@@ -159,7 +167,7 @@ void apply_actions(const pool::ControlActions &a)
 }
 
 /**
- * @brief MQTT Callback
+ * @brief MQTT callback: only the set/light and set/sleep commands are subscribed
  */
 void callback(char *topic, byte *payload, unsigned int length)
 {
@@ -175,8 +183,7 @@ void callback(char *topic, byte *payload, unsigned int length)
 }
 
 /**
- * @brief Initialize sensors after sleep mode
- *
+ * @brief Initialize the sensors on every wake (BME280 in forced mode for low power)
  */
 void init_sensors()
 {
@@ -189,15 +196,14 @@ void init_sensors()
         bme280.FILTER_OFF,
         bme280.STANDBY_MS_1000);
 
-    // Onewire not working on Rx pin #3 when serial is enabled
+    // OneWire is on GPIO1 (TX), so Serial must stay disabled
     sensors.begin();
     sensors.setResolution(upper_water_thermometer, 12);
     sensors.setResolution(bottom_water_thermometer, 12);
 }
 
 /**
- * @brief Setup BME280 sensor to read data periodically
- *
+ * @brief BME280 in normal mode: continuous readings while the board stays awake
  */
 void set_bme280_normal_mode()
 {
@@ -211,18 +217,17 @@ void set_bme280_normal_mode()
 }
 
 /**
- * @brief Enable sensors sleep mode
- *
+ * @brief Put the BME280 to sleep before deep sleep (it stays powered)
  */
 void asleep_sensors()
 {
-    bme280.setSampling(        // use recommended settings for low-power weather monitoring
-        bme280.MODE_SLEEP,     // sleep after each reading
+    bme280.setSampling(
+        bme280.MODE_SLEEP,     // no measurements until the next wake
         bme280.SAMPLING_X1,    // temperature 1x oversample
         bme280.SAMPLING_X1,    // pressure 1x oversample
         bme280.SAMPLING_X1,    // humidity 1x oversample
         bme280.FILTER_OFF,     // no IIR filtering
-        bme280.STANDBY_MS_1000 // 1 sec standby duration
+        bme280.STANDBY_MS_1000 // unused in sleep mode
     );
 }
 
@@ -243,8 +248,9 @@ int read_filter_vcc()
 }
 
 /**
- * @brief Read sensors data
- *
+ * @brief Read all sensors and publish the valid values (non-retained).
+ * An invalid or missing reading is skipped, never replaced by a placeholder,
+ * so its HA sensor expires instead of showing a fake value.
  */
 void read_send_sensors_data()
 {
@@ -307,6 +313,11 @@ void read_send_sensors_data()
     }
 }
 
+/**
+ * @brief Low-battery cutoff, checked on every loop() with the voltage under load.
+ * Switches the light off and forces sleep on, and overwrites the retained commands
+ * so they don't undo it on the next wake.
+ */
 void low_battery_control(int vcc, int cutoff_voltage)
 {
     if (vcc < cutoff_voltage)
@@ -446,8 +457,8 @@ void setup()
     digitalWrite(LIGHT_PIN, LOW);
 
     WiFi.mode(WIFI_STA);
+    WiFi.hostname(HOSTNAME); // before begin(), so DHCP sends it
     WiFi.begin(ssid, pass);
-    WiFi.hostname(HOSTNAME);
 
     // Arduino OTA initializing
     ArduinoOTA.setHostname(OTA_HOSTNAME);
@@ -465,7 +476,7 @@ void setup()
     {
         delay(100);
         cnt++;
-        // Fall asleep if can't connect to the WiFi network
+        // Fall asleep if the WiFi network isn't reached in ~5 s
         if (cnt > 50)
             go_sleep(false);
     }
@@ -485,7 +496,8 @@ void setup()
         }
 #endif
 
-        // Discovery first: HA must know the entities before their non-retained values arrive
+        // Discovery first: HA must know the entities before their non-retained values arrive.
+        // The retained commands are delivered meanwhile by mqttClient.loop() in loop().
         update_discovery();
         publish_battery_state();
         read_send_sensors_data();
@@ -508,7 +520,7 @@ void loop()
     uint8_t connected_to_broker = mqttClient.loop();
     low_battery_control(vcc_mv, LIGHT_CUTOFF_MV);
 
-    // If sleep mode enabled, wait for retained messages from broker
+    // Sleep enabled: wait SLEEP_AFTER_MS for the retained commands, then sleep
     if (control.sleep_enabled)
     {
         if (millis() - time_stamp_sleep > SLEEP_AFTER_MS)
@@ -518,7 +530,7 @@ void loop()
     }
     else
     {
-        // If sleep disabled and connected to the broker, read sensors data and publish it
+        // Sleep disabled (light on or user): publish every PUBLISH_INTERVAL_S
         if (millis() - time_stamp_publish > PUBLISH_INTERVAL_S * 1000UL)
         {
             time_stamp_publish = millis();
@@ -527,7 +539,7 @@ void loop()
             {
                 read_send_sensors_data();
             }
-            // Read battery Voltage even if we are not connected to the broker
+            // Keep the low-battery cutoff working without the broker
             else
             {
                 vcc_mv = read_filter_vcc();
@@ -542,13 +554,13 @@ void loop()
             connected_to_broker = mqtt_connect();
         }
 
-        // Save timestamp when loose connection to the broker
+        // Remember when the broker connection was lost
         if (!connected_to_broker && !disconnected_time_stamp)
             disconnected_time_stamp = millis();
         else if (connected_to_broker && disconnected_time_stamp)
             disconnected_time_stamp = 0;
 
-        // Fall asleep after some time if can't connect to the broker
+        // Give up and sleep after SLEEP_AFTER_DISCONNECT_MS without the broker
         if (disconnected_time_stamp && millis() - disconnected_time_stamp > SLEEP_AFTER_DISCONNECT_MS)
         {
             go_sleep(false);

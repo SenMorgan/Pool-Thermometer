@@ -27,4 +27,7 @@ struct RtcData
     uint32_t sleep_tier_published; // tier last published to sleep_time, UINT32_MAX = none
 };
 
+// rtcUserMemoryRead/Write work in whole 4-byte blocks
+static_assert(sizeof(RtcData) % 4 == 0, "RtcData size must be a multiple of 4 bytes");
+
 #endif // POOL_THERMOMETER_RTC_DATA_H

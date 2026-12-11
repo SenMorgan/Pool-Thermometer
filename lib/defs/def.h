@@ -13,7 +13,7 @@
 // Macros only: this header is also included by the native host tests
 
 // Firmware version, reported to Home Assistant via MQTT discovery
-#define FIRMWARE_VERSION "1.1.0"
+#define FIRMWARE_VERSION "1.2.0"
 
 // MQTT definitions
 #define DEFAULT_TOPIC             "/pool-thermometer/"
@@ -33,8 +33,8 @@
 // Diagnostic sensors
 #define MQTT_RSSI_TOPIC            DEFAULT_TOPIC "rssi"
 #define MQTT_SLEEP_TIME_TOPIC      DEFAULT_TOPIC "sleep_time" // retained, current sleep tier
-#define MQTT_SOC_TOPIC             DEFAULT_TOPIC "soc"
-#define MQTT_VCC_REST_TOPIC        DEFAULT_TOPIC "vcc_rest"
+#define MQTT_SOC_TOPIC             DEFAULT_TOPIC "soc"      // battery state of charge, %, once per wake
+#define MQTT_VCC_REST_TOPIC        DEFAULT_TOPIC "vcc_rest" // raw rest voltage, mV, once per wake
 #define MQTT_CMD_ON               "1"
 #define MQTT_CMD_OFF              "0"
 
@@ -46,12 +46,12 @@
 // so three wakes can be missed at the longest tier. Plain integer literal: it is
 // stringified into the discovery JSON; checked by static_asserts.
 #define AVAILABILITY_TIMEOUT_S    1821
-// Republish discovery every N wakes (1 h at 60 s, 8 h at 600 s), in case the broker
-// lost its retained messages
+// Republish discovery every N wakes (~50 min at the 60 s tier, ~8 h at 600 s), in case
+// the broker lost its retained messages or the device was deleted in HA
 #define DISCOVERY_REFRESH_WAKES   50
-// Some delay to process MQTT messages before going to sleep
+// Wait for the retained commands from the broker before going to sleep
 #define SLEEP_AFTER_MS            2000
-// Time to wait before going to sleep if we loose connection to the broker
+// Time to wait before going to sleep if the connection is lost to the broker
 #define SLEEP_AFTER_DISCONNECT_MS 120000
 // Interval between sensor readings and publish in non-sleep mode, seconds
 #define PUBLISH_INTERVAL_S        10
@@ -59,9 +59,8 @@
 #define MQTT_RECONNECT_INTERVAL_MS 5000
 // TCP stack settle time after MQTT disconnect, before deep sleep
 #define GO_SLEEP_SETTLE_MS        20
-// VCC offset coefficient
+// VCC calibration: mV = raw * VCC_CORR_COEFFICIENT + VCC_CORR_OFFSET_MV
 #define VCC_CORR_COEFFICIENT      0.958
-// Resulted offset in millivolts
 #define VCC_CORR_OFFSET_MV        32.4
 // Adaptive deep sleep: tier N is used while the battery rest voltage (OCV estimate)
 // is >= SLEEP_TIER_MIN_MV[N]; the last tier has no lower limit. A step to a shorter
@@ -78,15 +77,16 @@
 // Smoothing of the OCV estimate between wakes
 #define BATTERY_EMA_ALPHA         0.25f
 
-// Light voltage cutoff: ~0-5 % SoC, with margin for the sag under the light load
+// Low-battery cutoff for the light and for staying awake, compared with vcc under load
+// (WiFi on, light on): ~0-5 % SoC, with margin for the sag under the light load
 #define LIGHT_CUTOFF_MV           3500
 
 // IO pins
-// #define STATUS_LED   2 // Can't use if I2C is enabled
+// GPIO2 is used for I2C, so the onboard status LED is not available
 #define SDA_PIN      0
 #define SCL_PIN      2
-#define ONE_WIRE_BUS 1
-#define LIGHT_PIN    3
+#define ONE_WIRE_BUS 1 // TX: no Serial output in this firmware
+#define LIGHT_PIN    3 // RX
 
 // DS18B20 ROM addresses, used in main.cpp
 #define UPPER_WATER_THERMOMETER_ADDR  {0x28, 0x8A, 0xBC, 0x48, 0xF6, 0xFC, 0x3C, 0x3C}

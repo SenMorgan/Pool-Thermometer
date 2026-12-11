@@ -93,8 +93,9 @@ static_assert(AVAILABILITY_TIMEOUT_S == 3 * (MAX_SLEEP_TIME_S + AWAKE_TIME_S), "
                "Wi-Fi Signal", MQTT_RSSI_TOPIC)                                                         \
             ",\"dev_cla\":\"signal_strength\",\"unit_of_meas\":\"dBm\""                                 \
             HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_EXPIRE HA_DIAGNOSTIC "},"                            \
-        /* Battery: from the rest voltage, published on wakes only (not while awake under load),   */ \
-        /* so no exp_aft; a dead device is still shown by the shared availability              */ \
+        /* Battery: from the rest voltage, published once per wake (not while awake under load), */ \
+        /* so no exp_aft (it would expire while the light keeps the board awake for long);    */ \
+        /* a dead device goes unavailable via the HA "offline" automation on availability    */ \
         HA_CMP("sensor", "pool_monitor_battery_soc", "pool_monitor_battery_soc",                       \
                "Battery SoC", MQTT_SOC_TOPIC)                                                           \
             ",\"dev_cla\":\"battery\",\"unit_of_meas\":\"%\"" HA_MEASUREMENT ",\"sug_dsp_prc\":0},"        \
