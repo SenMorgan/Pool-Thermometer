@@ -67,7 +67,6 @@ void read_rtc_data()
     {
         memset(&rtc_data, 0, sizeof(rtc_data));
         rtc_data.air_temp_c = NAN;
-        rtc_data.sleep_tier_published = UINT32_MAX;
     }
 }
 
@@ -95,7 +94,9 @@ void read_battery_at_rest()
 }
 
 /**
- * @brief Publish the battery state of this wake and the sleep interval if it changed
+ * @brief Publish the battery state measured at rest on this wake and the sleep interval.
+ * Called with every sensor publish, also while awake (the values stay those of the wake),
+ * so these sensors expire in HA (exp_aft) together with the measurements.
  */
 void publish_battery_state()
 {
@@ -104,13 +105,8 @@ void publish_battery_state()
     mqttClient.publish(MQTT_VCC_REST_TOPIC, buff);
     sprintf(buff, "%d", pool::soc_from_mv(lroundf(rtc_data.ocv_ema_mv)));
     mqttClient.publish(MQTT_SOC_TOPIC, buff);
-
-    if (rtc_data.sleep_tier_published != rtc_data.sleep_tier)
-    {
-        sprintf(buff, "%u", pool::sleep_tier_seconds(rtc_data.sleep_tier));
-        if (mqttClient.publish(MQTT_SLEEP_TIME_TOPIC, buff, true))
-            rtc_data.sleep_tier_published = rtc_data.sleep_tier;
-    }
+    sprintf(buff, "%u", pool::sleep_tier_seconds(rtc_data.sleep_tier));
+    mqttClient.publish(MQTT_SLEEP_TIME_TOPIC, buff, true);
 }
 
 /**
@@ -269,6 +265,8 @@ void read_send_sensors_data()
         bme280_hum = bme280.readHumidity();           // %
     }
 
+    publish_battery_state();
+
     static char buff[20];
     if (vcc_mv > 0)
     {
@@ -416,8 +414,6 @@ void update_discovery()
     {
         rtc_data.discovery_crc = crc;
         rtc_data.discovery_age = 0;
-        // Republish the retained sleep interval too, in case the broker lost it
-        rtc_data.sleep_tier_published = UINT32_MAX;
     }
     // An aborted publish closes the socket and the broker fires the LWT:
     // reconnect so "online" is restored and the retained commands still arrive
@@ -499,7 +495,6 @@ void setup()
         // Discovery first: HA must know the entities before their non-retained values arrive.
         // The retained commands are delivered meanwhile by mqttClient.loop() in loop().
         update_discovery();
-        publish_battery_state();
         read_send_sensors_data();
         // For the battery temperature compensation on the next wake
         if (bme280_ready && pool::in_range(bme280_temp, -40.0f, 80.0f))

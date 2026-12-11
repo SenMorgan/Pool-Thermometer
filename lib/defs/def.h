@@ -32,9 +32,9 @@
 #define MQTT_STATE_TOPIC_SLEEP    DEFAULT_TOPIC "state/sleep"
 // Diagnostic sensors
 #define MQTT_RSSI_TOPIC            DEFAULT_TOPIC "rssi"
-#define MQTT_SLEEP_TIME_TOPIC      DEFAULT_TOPIC "sleep_time" // retained, current sleep tier
-#define MQTT_SOC_TOPIC             DEFAULT_TOPIC "soc"      // battery state of charge, %, once per wake
-#define MQTT_VCC_REST_TOPIC        DEFAULT_TOPIC "vcc_rest" // raw rest voltage, mV, once per wake
+#define MQTT_SLEEP_TIME_TOPIC      DEFAULT_TOPIC "sleep_time" // retained, current sleep interval, s
+#define MQTT_SOC_TOPIC             DEFAULT_TOPIC "soc"      // battery state of charge, %
+#define MQTT_VCC_REST_TOPIC        DEFAULT_TOPIC "vcc_rest" // raw rest voltage, mV
 #define MQTT_CMD_ON               "1"
 #define MQTT_CMD_OFF              "0"
 

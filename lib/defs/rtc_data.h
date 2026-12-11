@@ -24,7 +24,6 @@ struct RtcData
     float ocv_ema_mv;       // smoothed battery OCV estimate, 0 = none yet
     float air_temp_c;       // BME280 temperature of the previous wake, NaN = none
     uint32_t sleep_tier;    // current adaptive sleep tier
-    uint32_t sleep_tier_published; // tier last published to sleep_time, UINT32_MAX = none
 };
 
 // rtcUserMemoryRead/Write work in whole 4-byte blocks

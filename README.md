@@ -89,7 +89,7 @@ Commands are published by Home Assistant **retained**, because the device is asl
 
 Availability: `/pool-thermometer/availability` (`online` / `offline`, retained, `offline` is the MQTT Last Will).
 The device disconnects cleanly before deep sleep, so it stays `online` while sleeping and `offline` appears only on a real fault.
-A device that stopped reporting (e.g. a dead battery) is detected by `expire_after` on the sensors: they become unavailable after 3 of the longest sleep intervals without data.
+A device that stopped reporting (e.g. a dead battery) is detected by `expire_after` on every sensor: they become unavailable after 3 of the longest sleep intervals (~30 min) without data. The two switches keep showing their last state.
 
 ## Dependencies
 All dependencies will be automatically installed by PlatformIO:

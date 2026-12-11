@@ -95,20 +95,19 @@ static_assert(AVAILABILITY_TIMEOUT_S == 3 * (MAX_SLEEP_TIME_S + AWAKE_TIME_S), "
                "Wi-Fi Signal", MQTT_RSSI_TOPIC)                                                         \
             ",\"dev_cla\":\"signal_strength\",\"unit_of_meas\":\"dBm\""                                 \
             HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_EXPIRE HA_DIAGNOSTIC "},"                            \
-        /* Battery: from the rest voltage, published once per wake (not while awake under load), */ \
-        /* so no exp_aft (it would expire while the light keeps the board awake for long);    */ \
-        /* a dead device goes unavailable via the HA "offline" automation on availability    */ \
+        /* Battery: measured at rest once per wake, republished with every sensor publish */        \
+        /* (also while awake), so it expires together with the measurements              */        \
         HA_CMP("sensor", "pool_monitor_battery_soc", "pool_monitor_battery_soc",                       \
                "Battery SoC", MQTT_SOC_TOPIC)                                                           \
-            ",\"dev_cla\":\"battery\",\"unit_of_meas\":\"%\"" HA_MEASUREMENT ",\"sug_dsp_prc\":0},"        \
+            ",\"dev_cla\":\"battery\",\"unit_of_meas\":\"%\"" HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_EXPIRE "},"  \
         HA_CMP("sensor", "pool_monitor_battery_voltage_rest", "pool_monitor_battery_voltage_rest",     \
                "Battery Rest Voltage", MQTT_VCC_REST_TOPIC)                                             \
             ",\"dev_cla\":\"voltage\",\"unit_of_meas\":\"mV\""                                          \
-            HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_DIAGNOSTIC "},"                                      \
-        /* Retained, published with discovery and on tier changes, so it must not expire */             \
+            HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_EXPIRE HA_DIAGNOSTIC "},"                            \
+        /* Retained (shown right after an HA restart), republished with every sensor publish */         \
         HA_CMP("sensor", "pool_monitor_sleep_time", "pool_monitor_sleep_interval",                     \
                "Sleep Interval", MQTT_SLEEP_TIME_TOPIC)                                                 \
-            ",\"dev_cla\":\"duration\",\"unit_of_meas\":\"s\",\"sug_dsp_prc\":0" HA_DIAGNOSTIC "},"     \
+            ",\"dev_cla\":\"duration\",\"unit_of_meas\":\"s\",\"sug_dsp_prc\":0" HA_EXPIRE HA_DIAGNOSTIC "},"     \
         HA_CMP("switch", "light", "pool_monitor_light", "Light", MQTT_STATE_TOPIC_LIGHT)               \
             HA_SWITCH(MQTT_CMD_TOPIC_LIGHT) "},"                                                        \
         HA_CMP("switch", "sleep_mode", "pool_monitor_sleep_mode", "Sleep Mode", MQTT_STATE_TOPIC_SLEEP) \
