@@ -15,11 +15,17 @@ There are two environments in [platformio.ini](platformio.ini) that build the sa
 - `pio run -e esp01_1m_OTA -t upload` — flash over the network via ArduinoOTA to host `Pool-Thermometer`. The board is only reachable while it is awake, so OTA works when sleep mode is disabled (see below).
 - `pio device monitor -e esp01_1m_USB` — serial monitor at 115200. The firmware has no Serial output, because GPIO1/GPIO3 (TX/RX) are used for OneWire and the light.
 
-There are no tests (`test/` holds only the PlatformIO template README) and no linter config.
+- `pio test -e native` — host unit tests (Unity) for the hardware-independent code in `lib/pool_logic/` (and the discovery JSON). Always pass `-e native`: a bare `pio test` would also try the ESP environments on a device. Needs host gcc on `PATH` (WinLibs is installed under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.*\mingw64\bin`).
+- Single test: `pio test -e native -f test_pool_logic`.
+- Debug build that publishes the previous cycle's awake time to `/pool-thermometer/debug/awake_ms`: set `PLATFORMIO_BUILD_FLAGS=-DDEBUG_AWAKE_TIME` before `pio run`.
+
+There is no linter config.
 
 ## Layout
 
-- [src/main.cpp](src/main.cpp) — all firmware logic.
+- [src/main.cpp](src/main.cpp) — hardware and MQTT I/O.
+- [lib/pool_logic/](lib/pool_logic/) — pure decision logic (reading validation, VCC averaging, ...). No Arduino headers allowed, so it compiles in the native test environment; put new testable logic here.
+- [lib/defs/rtc_data.h](lib/defs/rtc_data.h) — struct kept in RTC user memory across deep sleep (offset 32 blocks; blocks 0-31 belong to eboot/OTA). Trusted only after a deep-sleep wake with a matching magic.
 - [lib/defs/def.h](lib/defs/def.h) — MQTT topics, timing constants, VCC calibration, pin assignments, and the hard-coded DS18B20 ROM addresses. It *defines* (not just declares) the `DeviceAddress` arrays, so include it from only one translation unit.
 - `platformio_override.ini` — personal settings, ignored by git: WiFi, MQTT broker, hostname and OTA password, passed as `-D` build flags, plus the OTA `--auth` upload flag. To set it up, copy [platformio_override.ini.example](platformio_override.ini.example) and fill it in. The `[env] build_flags` in [platformio.ini](platformio.ini) hold empty placeholders so the project still compiles without the file. Never put secrets into tracked files.
 
@@ -33,7 +39,7 @@ The whole program runs again from `setup()` on every wake: `ESP.deepSleep()` res
 4. While awake, the firmware does not try to reconnect to MQTT. After `SLEEP_AFTER_DISCONNECT_MS` without the broker it goes to sleep, and the next wake does a fresh connect.
 5. Low-battery cutoff (`LIGHT_CUTOFF_MV`): this switches the light off and **overwrites the retained command topics** (`set/light`=0, `set/sleep`=1), so stale retained commands can't keep the board awake on the next wake. Then it sleeps.
 
-Sensor values are published as plain strings under `/pool-thermometer/` (`vcc`, `ds18b20/upper-water-temp`, `ds18b20/bottom-water-temp`, `bme280/temp|hum|press`). A value is skipped if the sensor is disconnected or the reading is out of range.
+Sensor values are published as plain strings under `/pool-thermometer/` (`vcc`, `ds18b20/upper-water-temp`, `ds18b20/bottom-water-temp`, `bme280/temp|hum|press`). A value is skipped if the sensor is disconnected or the reading is invalid (DS18B20 -127 / 85.0 power-on value, NaN, out of range): never publish a placeholder.
 
 ## Hardware notes
 
