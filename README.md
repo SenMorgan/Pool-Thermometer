@@ -21,7 +21,7 @@ The project was created in PlatformIO 16.11.2021
 > `platformio_override.ini` contains your credentials and is ignored by git - never commit it.
 
 ### OTA update
-The device accepts OTA updates only while it is awake. Turn the **Sleep Mode** switch off in Home Assistant, wait for the next wake-up (the device then stays awake), upload with the `esp01_1m_OTA` environment (`--upload-port <device IP>` if the hostname does not resolve; the device does not announce itself over mDNS) and turn **Sleep Mode** back on.
+The device accepts OTA updates only while it is awake. Turn the **Sleep Mode** switch off in Home Assistant, wait for the next wake-up (the device then stays awake), upload with the `esp01_1m_OTA` environment (`--upload-port <device IP>` if the hostname does not resolve) and turn **Sleep Mode** back on. While awake, the device announces itself over mDNS; to disable that, add `-DOTA_USE_MDNS=false` to `build_flags` in `platformio_override.ini`.
 
 ### Tests
 The hardware-independent logic (`lib/pool_logic`) and the discovery payload are covered by unit tests that run on the PC:

@@ -497,7 +497,7 @@ void setup()
     // Arduino OTA initializing
     ArduinoOTA.setHostname(OTA_HOSTNAME);
     ArduinoOTA.setPassword(OTA_PASSWORD);
-    ArduinoOTA.begin(false); // no mDNS: OTA is done by IP address
+    ArduinoOTA.begin(OTA_USE_MDNS);
     ArduinoOTA.onStart([]()
                        { digitalWrite(LIGHT_PIN, LOW); });
 
