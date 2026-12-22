@@ -15,3 +15,5 @@ build_flags =
     '-DMQTT_PASSWORD="***"'
     '-DOTA_HOSTNAME="***"'
     '-DOTA_PASSWORD="***"'
+;   optional: don't announce the board over mDNS
+;   -DOTA_USE_MDNS=false

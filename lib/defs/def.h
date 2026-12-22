@@ -68,6 +68,11 @@
 #define DS18B20_CONVERSION_MS     750
 // setup() must finish within this time, otherwise the board is forced to sleep
 #define SETUP_TIMEOUT_MS          30000
+// Announce the board over mDNS (<OTA_HOSTNAME>.local, network port in IDEs). Useless if
+// the PC is in another subnet: disable with -DOTA_USE_MDNS=false in platformio_override.ini
+#ifndef OTA_USE_MDNS
+#define OTA_USE_MDNS              true
+#endif
 // TCP stack settle time after MQTT disconnect, before deep sleep
 #define GO_SLEEP_SETTLE_MS        20
 // VCC calibration: mV = raw * VCC_CORR_COEFFICIENT + VCC_CORR_OFFSET_MV

@@ -18,7 +18,7 @@ There are two environments in [platformio.ini](platformio.ini) that build the sa
 - `pio test -e native` — host unit tests (Unity) for the hardware-independent code in `lib/pool_logic/` (and the discovery JSON). Always pass `-e native`: a bare `pio test` would also try the ESP environments on a device. Needs host gcc on `PATH` (WinLibs is installed under `%LOCALAPPDATA%\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.*\mingw64\bin`).
 - Single test: `pio test -e native -f test_pool_logic`.
 - Debug build that publishes the previous cycle's awake time to `/pool-thermometer/debug/awake_ms`: set `PLATFORMIO_BUILD_FLAGS=-DDEBUG_AWAKE_TIME` before `pio run`.
-- mDNS is off (`ArduinoOTA.begin(false)`), the board isn't listed as a network port in IDEs.
+- mDNS for OTA is on by default (`OTA_USE_MDNS` in `def.h`); the owner's `platformio_override.ini` disables it with `-DOTA_USE_MDNS=false`, because the board is in another subnet.
 - OTA in practice: the board only listens while awake, so publish retained `set/sleep`=0, wait for a wake (the next `vcc` message), upload with `--upload-port <IP>` (the hostname does not resolve; the IP is in the Mosquitto add-on log), then publish retained `set/sleep`=1. The PC needs a route to the IoT subnet (a VPN with a default route breaks OTA).
 
 There is no linter config.
