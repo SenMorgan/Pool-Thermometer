@@ -1,6 +1,7 @@
 [env:esp01_1m_OTA]
 upload_flags =
     --port=8266
+    --host_port=41000
     --auth=***
 
 [env]

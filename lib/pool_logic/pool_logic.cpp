@@ -44,6 +44,12 @@ namespace pool
         return (uint64_t)seconds * 1000000ULL;
     }
 
+    uint32_t remaining_ms(uint32_t start_ms, uint32_t now_ms, uint32_t duration_ms)
+    {
+        const uint32_t elapsed = now_ms - start_ms;
+        return elapsed < duration_ms ? duration_ms - elapsed : 0;
+    }
+
     // 18650 Li-ion OCV -> SoC table (from the former HA compensation sensor)
     struct SocPoint
     {
@@ -184,6 +190,15 @@ namespace pool
             }
             break;
         }
+        return a;
+    }
+
+    ControlActions apply_low_battery(ControlState &s)
+    {
+        ControlActions a;
+        a.light_changed = s.light_on;
+        a.go_sleep = !s.sleep_enabled;
+        s = ControlState(); // light off, sleep on
         return a;
     }
 

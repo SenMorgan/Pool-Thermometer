@@ -39,6 +39,12 @@ namespace pool
     uint64_t sleep_duration_us(uint32_t seconds);
 
     /**
+     * @brief Milliseconds left of duration_ms started at start_ms, 0 if it has elapsed.
+     * Safe across a millis() overflow.
+     */
+    uint32_t remaining_ms(uint32_t start_ms, uint32_t now_ms, uint32_t duration_ms);
+
+    /**
      * @brief Battery state of charge from its open-circuit voltage (18650 Li-ion
      * table, linear interpolation), clamped to 0-100 %
      */
@@ -109,6 +115,13 @@ namespace pool
      * broker can redeliver retained commands on every (re)subscription.
      */
     ControlActions apply_command(ControlState &s, Command c);
+
+    /**
+     * @brief Low-battery cutoff: light off and sleep on, whoever turned sleep off.
+     * No-op in the normal sleep cycle. For every action the caller must also overwrite
+     * the matching retained command, or it undoes the cutoff on the next wake.
+     */
+    ControlActions apply_low_battery(ControlState &s);
 
     /**
      * @brief Parse a command payload: only exactly "1" or "0" is accepted

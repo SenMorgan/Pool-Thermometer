@@ -13,7 +13,7 @@
 // Macros only: this header is also included by the native host tests
 
 // Firmware version, reported to Home Assistant via MQTT discovery
-#define FIRMWARE_VERSION "1.2.1"
+#define FIRMWARE_VERSION "1.2.2"
 
 // MQTT definitions
 #define DEFAULT_TOPIC             "/pool-thermometer/"
@@ -30,6 +30,13 @@
 #define MQTT_STATE_TOPIC_LIGHT    DEFAULT_TOPIC "state/light"
 #define MQTT_CMD_TOPIC_SLEEP      DEFAULT_TOPIC "set/sleep"
 #define MQTT_STATE_TOPIC_SLEEP    DEFAULT_TOPIC "state/sleep"
+// Measurements, not retained
+#define MQTT_UPPER_WATER_TOPIC     DEFAULT_TOPIC "ds18b20/upper-water-temp"
+#define MQTT_BOTTOM_WATER_TOPIC    DEFAULT_TOPIC "ds18b20/bottom-water-temp"
+#define MQTT_AIR_TEMP_TOPIC        DEFAULT_TOPIC "bme280/temp"
+#define MQTT_AIR_HUM_TOPIC         DEFAULT_TOPIC "bme280/hum"
+#define MQTT_AIR_PRESS_TOPIC       DEFAULT_TOPIC "bme280/press"
+#define MQTT_VCC_TOPIC             DEFAULT_TOPIC "vcc" // voltage under load, mV
 // Diagnostic sensors
 #define MQTT_RSSI_TOPIC            DEFAULT_TOPIC "rssi"
 #define MQTT_SLEEP_TIME_TOPIC      DEFAULT_TOPIC "sleep_time" // retained, current sleep interval, s
@@ -57,6 +64,10 @@
 #define PUBLISH_INTERVAL_S        10
 // Interval between MQTT reconnect attempts while awake
 #define MQTT_RECONNECT_INTERVAL_MS 5000
+// DS18B20 conversion time at 12 bit (datasheet maximum)
+#define DS18B20_CONVERSION_MS     750
+// setup() must finish within this time, otherwise the board is forced to sleep
+#define SETUP_TIMEOUT_MS          30000
 // TCP stack settle time after MQTT disconnect, before deep sleep
 #define GO_SLEEP_SETTLE_MS        20
 // VCC calibration: mV = raw * VCC_CORR_COEFFICIENT + VCC_CORR_OFFSET_MV

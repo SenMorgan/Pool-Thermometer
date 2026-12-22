@@ -64,31 +64,31 @@ static_assert(AVAILABILITY_TIMEOUT_S == 3 * (MAX_SLEEP_TIME_S + AWAKE_TIME_S), "
     "\"pl_not_avail\":\"" MQTT_PAYLOAD_NOT_AVAILABLE "\","                                              \
     "\"cmps\":{"                                                                                        \
         HA_CMP("sensor", "upper_water_temperature", "pool_monitor_upper_water_temperature",            \
-               "Upper Water Temperature", DEFAULT_TOPIC "ds18b20/upper-water-temp")                    \
+               "Upper Water Temperature", MQTT_UPPER_WATER_TOPIC)                    \
             ",\"dev_cla\":\"temperature\",\"unit_of_meas\":\"°C\""                                      \
             HA_MEASUREMENT ",\"sug_dsp_prc\":1" HA_EXPIRE "},"                                          \
         /* Bottom probe calibration stays in HA: the firmware publishes the raw value.  */            \
         /* A non-numeric payload gives none (unknown), not float(0) - 0.33 = -0.33 C,   */            \
         /* which would be a fake reading in the history and would reset exp_aft.        */            \
         HA_CMP("sensor", "bottom_water_temperature", "pool_monitor_bottom_water_temperature",          \
-               "Bottom Water Temperature", DEFAULT_TOPIC "ds18b20/bottom-water-temp")                  \
+               "Bottom Water Temperature", MQTT_BOTTOM_WATER_TOPIC)                  \
             ",\"dev_cla\":\"temperature\",\"unit_of_meas\":\"°C\""                                      \
             HA_MEASUREMENT ",\"sug_dsp_prc\":1" HA_EXPIRE                                               \
             ",\"val_tpl\":\"{{ (value | float - 0.33) | round(2) if value | is_number else none }}\"},"               \
         HA_CMP("sensor", "air_temperature", "pool_monitor_air_temperature",                            \
-               "Air Temperature", DEFAULT_TOPIC "bme280/temp")                                         \
+               "Air Temperature", MQTT_AIR_TEMP_TOPIC)                                         \
             ",\"dev_cla\":\"temperature\",\"unit_of_meas\":\"°C\""                                      \
             HA_MEASUREMENT ",\"sug_dsp_prc\":1" HA_EXPIRE "},"                                          \
         HA_CMP("sensor", "air_humidity", "pool_monitor_air_humidity",                                  \
-               "Air Humidity", DEFAULT_TOPIC "bme280/hum")                                             \
+               "Air Humidity", MQTT_AIR_HUM_TOPIC)                                             \
             ",\"dev_cla\":\"humidity\",\"unit_of_meas\":\"%\""                                          \
             HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_EXPIRE "},"                                          \
         HA_CMP("sensor", "air_pressure", "pool_monitor_air_pressure",                                  \
-               "Air Pressure", DEFAULT_TOPIC "bme280/press")                                           \
+               "Air Pressure", MQTT_AIR_PRESS_TOPIC)                                           \
             ",\"dev_cla\":\"atmospheric_pressure\",\"unit_of_meas\":\"hPa\""                            \
             HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_EXPIRE "},"                                          \
         HA_CMP("sensor", "battery_voltage", "pool_monitor_battery_voltage",                            \
-               "Battery Voltage", DEFAULT_TOPIC "vcc")                                                 \
+               "Battery Voltage", MQTT_VCC_TOPIC)                                                 \
             ",\"dev_cla\":\"voltage\",\"unit_of_meas\":\"mV\""                                          \
             HA_MEASUREMENT ",\"sug_dsp_prc\":0" HA_EXPIRE HA_DIAGNOSTIC "},"                            \
         HA_CMP("sensor", "pool_monitor_rssi", "pool_monitor_wi_fi_signal",                             \
