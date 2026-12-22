@@ -14,6 +14,7 @@
 #include <DallasTemperature.h>
 #include <Wire.h>
 #include <Adafruit_BME280.h>
+#include <Ticker.h>
 
 #include "def.h"
 #include "ha_discovery.h"
@@ -39,8 +40,12 @@ ADC_MODE(ADC_VCC);
 static int vcc_mv;      // under load (WiFi on): used for the light cutoff
 static int vcc_rest_mv; // before WiFi starts: used for SoC and the sleep tier
 static float upper_water_sensor_temp, bottom_water_sensor_temp;
-static float bme280_temp, bme280_hum, bme280_pres;
-static uint8_t bme280_ready;
+static float bme280_temp = NAN, bme280_hum = NAN, bme280_pres = NAN; // NaN = no valid reading
+static bool bme280_ready;       // found on this wake
+static bool bme280_normal_mode; // continuous readings instead of forced ones
+static uint32_t ds18b20_start;  // start of the conversion launched in setup()
+static bool ds18b20_started;    // that conversion wasn't read yet
+static Ticker setup_watchdog;
 // Light and sleep state, rebuilt from retained commands on every wake
 static pool::ControlState control;
 static uint32_t time_stamp_sleep, time_stamp_publish, time_stamp_reconnect, disconnected_time_stamp;
@@ -139,6 +144,18 @@ void go_sleep(bool publish_state)
 }
 
 /**
+ * @brief setup() took too long: sleep now, the next wake starts from scratch.
+ * E.g. Adafruit_BME280::begin() waits without a timeout and feeds the watchdog, so a
+ * sensor lost at that moment would keep the board awake until the battery is empty.
+ * Runs in the SDK timer context: no delay(), no network calls.
+ */
+void setup_timeout()
+{
+    write_rtc_data();
+    ESP.deepSleep(pool::sleep_duration_us(pool::sleep_tier_seconds(rtc_data.sleep_tier)));
+}
+
+/**
  * @brief Perform the side effects of a command, in a fixed order
  */
 void apply_actions(const pool::ControlActions &a)
@@ -196,6 +213,14 @@ void init_sensors()
     sensors.begin();
     sensors.setResolution(upper_water_thermometer, 12);
     sensors.setResolution(bottom_water_thermometer, 12);
+
+    // Convert while WiFi connects instead of blocking later with the radio on;
+    // the next readings (while awake) block as usual
+    sensors.setWaitForConversion(false);
+    sensors.requestTemperatures();
+    sensors.setWaitForConversion(true);
+    ds18b20_start = millis();
+    ds18b20_started = true;
 }
 
 /**
@@ -203,6 +228,7 @@ void init_sensors()
  */
 void set_bme280_normal_mode()
 {
+    bme280_normal_mode = true;
     bme280.setSampling(
         bme280.MODE_NORMAL,
         bme280.SAMPLING_X16,
@@ -244,26 +270,50 @@ int read_filter_vcc()
 }
 
 /**
+ * @brief Read the BME280, all values are NaN if it fails.
+ * The library ignores I2C errors and returns garbage that can look valid (humidity is
+ * clamped to 0-100 %), so check that the sensor still answers before every reading.
+ */
+void read_bme280()
+{
+    bme280_temp = bme280_hum = bme280_pres = NAN;
+    if (!bme280_ready)
+        return;
+
+    Wire.beginTransmission(BME280_ADDRESS_ALTERNATE);
+    if (Wire.endTransmission() != 0)
+        return;
+    // In normal mode there is nothing to start (the call would return false)
+    if (!bme280_normal_mode && !bme280.takeForcedMeasurement())
+        return;
+
+    bme280_temp = bme280.readTemperature();       // ˚C
+    bme280_pres = bme280.readPressure() / 100.0F; // hPa
+    bme280_hum = bme280.readHumidity();           // %
+}
+
+/**
  * @brief Read all sensors and publish the valid values (non-retained).
  * An invalid or missing reading is skipped, never replaced by a placeholder,
  * so its HA sensor expires instead of showing a fake value.
  */
 void read_send_sensors_data()
 {
-    sensors.requestTemperatures();
+    if (ds18b20_started)
+    {
+        // First reading: the conversion was started in setup() and is normally done by now
+        ds18b20_started = false;
+        delay(pool::remaining_ms(ds18b20_start, millis(), DS18B20_CONVERSION_MS));
+    }
+    else
+    {
+        sensors.requestTemperatures();
+    }
     vcc_mv = read_filter_vcc();                                            // mV
     upper_water_sensor_temp = sensors.getTempC(upper_water_thermometer);   // ˚C
     bottom_water_sensor_temp = sensors.getTempC(bottom_water_thermometer); // ˚C
 
-    // Read data only if BME280 is connected
-    if (bme280_ready)
-    {
-        // Start a conversion in forced (sleep) mode; returns at once in normal mode
-        bme280.takeForcedMeasurement();
-        bme280_temp = bme280.readTemperature();       // ˚C
-        bme280_pres = bme280.readPressure() / 100.0F; // hPa
-        bme280_hum = bme280.readHumidity();           // %
-    }
+    read_bme280();
 
     publish_battery_state();
 
@@ -271,7 +321,7 @@ void read_send_sensors_data()
     if (vcc_mv > 0)
     {
         sprintf(buff, "%d", vcc_mv);
-        mqttClient.publish(DEFAULT_TOPIC "vcc", buff);
+        mqttClient.publish(MQTT_VCC_TOPIC, buff);
     }
     const int rssi = WiFi.RSSI();
     if (pool::rssi_valid(rssi))
@@ -282,32 +332,28 @@ void read_send_sensors_data()
     if (pool::ds18b20_reading_valid(upper_water_sensor_temp))
     {
         sprintf(buff, "%0.2f", upper_water_sensor_temp);
-        mqttClient.publish(DEFAULT_TOPIC "ds18b20/upper-water-temp", buff);
+        mqttClient.publish(MQTT_UPPER_WATER_TOPIC, buff);
     }
     if (pool::ds18b20_reading_valid(bottom_water_sensor_temp))
     {
         sprintf(buff, "%0.2f", bottom_water_sensor_temp);
-        mqttClient.publish(DEFAULT_TOPIC "ds18b20/bottom-water-temp", buff);
+        mqttClient.publish(MQTT_BOTTOM_WATER_TOPIC, buff);
     }
 
-    // Publish data only if BME280 is connected
-    if (bme280_ready)
+    if (pool::in_range(bme280_temp, -40.0f, 80.0f))
     {
-        if (pool::in_range(bme280_temp, -40.0f, 80.0f))
-        {
-            sprintf(buff, "%0.2f", bme280_temp);
-            mqttClient.publish(DEFAULT_TOPIC "bme280/temp", buff);
-        }
-        if (pool::in_range(bme280_hum, 0.0f, 100.0f))
-        {
-            sprintf(buff, "%0.2f", bme280_hum);
-            mqttClient.publish(DEFAULT_TOPIC "bme280/hum", buff);
-        }
-        if (pool::in_range(bme280_pres, 300.0f, 1100.0f))
-        {
-            sprintf(buff, "%0.2f", bme280_pres);
-            mqttClient.publish(DEFAULT_TOPIC "bme280/press", buff);
-        }
+        sprintf(buff, "%0.2f", bme280_temp);
+        mqttClient.publish(MQTT_AIR_TEMP_TOPIC, buff);
+    }
+    if (pool::in_range(bme280_hum, 0.0f, 100.0f))
+    {
+        sprintf(buff, "%0.2f", bme280_hum);
+        mqttClient.publish(MQTT_AIR_HUM_TOPIC, buff);
+    }
+    if (pool::in_range(bme280_pres, 300.0f, 1100.0f))
+    {
+        sprintf(buff, "%0.2f", bme280_pres);
+        mqttClient.publish(MQTT_AIR_PRESS_TOPIC, buff);
     }
 }
 
@@ -318,26 +364,17 @@ void read_send_sensors_data()
  */
 void low_battery_control(int vcc, int cutoff_voltage)
 {
-    if (vcc < cutoff_voltage)
-    {
-        if (control.light_on)
-        {
-            control.light_on = false;
-            digitalWrite(LIGHT_PIN, LOW);
-            mqttClient.publish(MQTT_STATE_TOPIC_LIGHT, MQTT_CMD_OFF, true);
-            // Change the old retained command, so the light stays off on the next wake
-            mqttClient.publish(MQTT_CMD_TOPIC_LIGHT, MQTT_CMD_OFF, true);
-        }
-        if (!control.sleep_enabled)
-        {
-            // Change the old retained command (light or user), so the next wake doesn't
-            // turn sleep off again just to be forced back to sleep
-            mqttClient.publish(MQTT_CMD_TOPIC_SLEEP, MQTT_CMD_ON, true);
-            control.sleep_enabled = true;
-            control.sleep_disabled_by_light = false;
-            go_sleep(true);
-        }
-    }
+    if (vcc >= cutoff_voltage)
+        return;
+
+    const pool::ControlActions a = pool::apply_low_battery(control);
+    // Change the old retained commands, so the light stays off on the next wake and
+    // sleep isn't turned off again just to be forced back
+    if (a.light_changed)
+        mqttClient.publish(MQTT_CMD_TOPIC_LIGHT, MQTT_CMD_OFF, true);
+    if (a.go_sleep)
+        mqttClient.publish(MQTT_CMD_TOPIC_SLEEP, MQTT_CMD_ON, true);
+    apply_actions(a);
 }
 
 /**
@@ -448,6 +485,7 @@ void setup()
 {
     read_rtc_data();
     read_battery_at_rest();
+    setup_watchdog.once_ms(SETUP_TIMEOUT_MS, setup_timeout);
 
     pinMode(LIGHT_PIN, OUTPUT);
     digitalWrite(LIGHT_PIN, LOW);
@@ -459,7 +497,7 @@ void setup()
     // Arduino OTA initializing
     ArduinoOTA.setHostname(OTA_HOSTNAME);
     ArduinoOTA.setPassword(OTA_PASSWORD);
-    ArduinoOTA.begin();
+    ArduinoOTA.begin(false); // no mDNS: OTA is done by IP address
     ArduinoOTA.onStart([]()
                        { digitalWrite(LIGHT_PIN, LOW); });
 
@@ -497,7 +535,7 @@ void setup()
         update_discovery();
         read_send_sensors_data();
         // For the battery temperature compensation on the next wake
-        if (bme280_ready && pool::in_range(bme280_temp, -40.0f, 80.0f))
+        if (pool::in_range(bme280_temp, -40.0f, 80.0f))
             rtc_data.air_temp_c = bme280_temp;
     }
     // Fall asleep if can't connect to the broker
@@ -506,6 +544,8 @@ void setup()
         go_sleep(false);
     }
 
+    // From here on loop() limits the awake time (and an OTA update may take longer)
+    setup_watchdog.detach();
     time_stamp_sleep = millis();
 }
 

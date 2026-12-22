@@ -376,6 +376,54 @@ void test_tier_stays_inside_band()
     TEST_ASSERT_EQUAL_UINT8(1, pool::next_sleep_tier(1, 3870)); // 3850 + 20 is not enough
 }
 
+// ---------------------------------------------------------------- low battery
+
+void test_low_battery_light_on_switches_off_and_sleeps()
+{
+    pool::ControlState s;
+    pool::apply_command(s, pool::Command::LightOn);
+    const pool::ControlActions a = pool::apply_low_battery(s);
+    TEST_ASSERT_TRUE(a.light_changed);
+    TEST_ASSERT_TRUE(a.go_sleep);
+    TEST_ASSERT_FALSE(s.light_on);
+    TEST_ASSERT_TRUE(s.sleep_enabled);
+    TEST_ASSERT_FALSE(s.sleep_disabled_by_light);
+}
+
+void test_low_battery_overrides_user_sleep_off()
+{
+    pool::ControlState s;
+    pool::apply_command(s, pool::Command::SleepOff);
+    const pool::ControlActions a = pool::apply_low_battery(s);
+    TEST_ASSERT_FALSE(a.light_changed);
+    TEST_ASSERT_TRUE(a.go_sleep);
+    TEST_ASSERT_TRUE(s.sleep_enabled);
+}
+
+void test_low_battery_is_noop_in_normal_cycle()
+{
+    pool::ControlState s;
+    const pool::ControlActions a = pool::apply_low_battery(s);
+    TEST_ASSERT_FALSE(a.light_changed);
+    TEST_ASSERT_FALSE(a.go_sleep);
+    TEST_ASSERT_TRUE(s.sleep_enabled);
+}
+
+// ---------------------------------------------------------------- remaining time
+
+void test_remaining_ms_partial() { TEST_ASSERT_EQUAL_UINT32(550, pool::remaining_ms(1000, 1200, 750)); }
+
+void test_remaining_ms_elapsed()
+{
+    TEST_ASSERT_EQUAL_UINT32(0, pool::remaining_ms(1000, 1750, 750));
+    TEST_ASSERT_EQUAL_UINT32(0, pool::remaining_ms(1000, 5000, 750));
+}
+
+void test_remaining_ms_millis_overflow()
+{
+    TEST_ASSERT_EQUAL_UINT32(650, pool::remaining_ms(0xFFFFFFCEUL, 50, 750)); // 100 ms elapsed
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -431,5 +479,11 @@ int main()
     RUN_TEST(test_tier_longer_at_once);
     RUN_TEST(test_tier_shorter_needs_hysteresis);
     RUN_TEST(test_tier_stays_inside_band);
+    RUN_TEST(test_low_battery_light_on_switches_off_and_sleeps);
+    RUN_TEST(test_low_battery_overrides_user_sleep_off);
+    RUN_TEST(test_low_battery_is_noop_in_normal_cycle);
+    RUN_TEST(test_remaining_ms_partial);
+    RUN_TEST(test_remaining_ms_elapsed);
+    RUN_TEST(test_remaining_ms_millis_overflow);
     return UNITY_END();
 }
