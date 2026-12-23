@@ -148,6 +148,23 @@ namespace pool
                           uint32_t wakes_since_publish, uint32_t refresh_wakes);
 
     /**
+     * @brief Whether the access point kept in RTC memory can be used to connect without
+     * a scan, together with the IP address leased there.
+     *
+     * @param channel 1-13, 0 = nothing cached
+     * @param lease_left_s time left before the DHCP lease has to be renewed
+     */
+    bool wifi_cache_usable(bool rtc_valid, uint8_t channel, uint32_t lease_left_s);
+
+    /**
+     * @brief Lease time left at the next wake, 0 if it is used up
+     *
+     * @param awake_ms time awake in this cycle
+     * @param sleep_s the coming deep sleep
+     */
+    uint32_t lease_left_after_sleep(uint32_t lease_left_s, uint32_t awake_ms, uint32_t sleep_s);
+
+    /**
      * @brief WiFi.RSSI() returns 31 on error, a valid value is negative
      */
     bool rssi_valid(int rssi);

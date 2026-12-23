@@ -13,7 +13,7 @@
 // Macros only: this header is also included by the native host tests
 
 // Firmware version, reported to Home Assistant via MQTT discovery
-#define FIRMWARE_VERSION "1.2.2"
+#define FIRMWARE_VERSION "1.3.0"
 
 // MQTT definitions
 #define DEFAULT_TOPIC             "/pool-thermometer/"
@@ -64,6 +64,14 @@
 #define PUBLISH_INTERVAL_S        10
 // Interval between MQTT reconnect attempts while awake
 #define MQTT_RECONNECT_INTERVAL_MS 5000
+// WiFi: connect to the access point of the previous wake without a scan and with the same
+// IP address (saves ~3 s), then fall back to a scan and DHCP; sleep if both time out
+// Joins ~1.5 s after boot; a lost authentication frame is retried after 1 s, leave time for two
+#define WIFI_FAST_TIMEOUT_MS      4500
+// Joining after a scan takes 4-5 s, a lost DHCP packet adds 2 s: 5 s was cutting it off
+#define WIFI_TIMEOUT_MS           8000
+// Longest use of the cached access point and IP address, even if the DHCP lease is longer
+#define WIFI_CACHE_MAX_S          14400 // 4 h
 // DS18B20 conversion time at 12 bit (datasheet maximum)
 #define DS18B20_CONVERSION_MS     750
 // setup() must finish within this time, otherwise the board is forced to sleep
@@ -86,7 +94,8 @@
 #define SLEEP_TIER_HYST_MV        30
 // Battery rest voltage: read before WiFi starts, still under the boot / RF calibration
 // current. The drop I * R(T) is added back, R grows in the cold (BME280 temperature).
-// Estimates: calibrate from the vcc_rest and bme280/temp history.
+// Estimates, checked against 286 h of history (Dec 2026, 0-11 C): vcc_rest doesn't depend
+// on temperature measurably, the correction (~13 mV at 4 C) can't be fitted any better.
 #define BOOT_CURRENT_MA           70
 #define BATTERY_R25_MOHM          100
 #define BATTERY_R_TEMP_COEF       0.04f  // relative resistance increase per K below 25 C

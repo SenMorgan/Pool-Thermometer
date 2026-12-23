@@ -1,5 +1,7 @@
 # Pool-Thermometer Audit Fixes and HA Discovery Implementation Plan
 
+> **Status (2026-12-22): implemented**, including both follow-ups (adaptive sleep, battery SoC), in firmware 1.1.0 - 1.2.2. The checkboxes below were not ticked during the work. Some values changed later: the code and `CLAUDE.md` are authoritative.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Fix the code-audit findings and add Home Assistant MQTT device discovery with sleep-aware availability. When the device sleeps it shows as available. When it stops waking up, its values go `unavailable` after 5 sleep cycles.
