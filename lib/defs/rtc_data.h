@@ -26,7 +26,7 @@ struct RtcData
     uint32_t sleep_tier;    // current adaptive sleep tier
     uint8_t wifi_bssid[6];  // access point of the last connection, to skip the scan
     uint8_t wifi_channel;   // its channel, 0 = none
-    uint8_t debug_variant;  // debug build: 1 = left the access point before the last sleep
+    uint8_t reserved;
     // Published by the debug build only. Reasons: SDK disconnect reason, 0 = none reported,
     // 255 = joined the access point but got no IP address
     uint8_t fast_fails;       // failed connects without a scan since a cold boot

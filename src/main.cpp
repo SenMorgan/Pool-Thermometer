@@ -148,15 +148,6 @@ void go_sleep(bool publish_state)
     if (mqttClient.connected())
         mqttClient.disconnect();
     delay(GO_SLEEP_SETTLE_MS);
-#ifdef DEBUG_AWAKE_TIME
-    // Experiment: does leaving the access point on every second sleep make the next join faster?
-    rtc_data.debug_variant ^= 1;
-    if (rtc_data.debug_variant)
-    {
-        WiFi.disconnect();
-        delay(GO_SLEEP_SETTLE_MS);
-    }
-#endif
     write_rtc_data();
     ESP.deepSleep(pool::sleep_duration_us(pool::sleep_tier_seconds(rtc_data.sleep_tier)));
 }
@@ -633,7 +624,6 @@ void setup()
 #ifdef DEBUG_AWAKE_TIME
         char buff[12];
         mqttClient.publish(DEFAULT_TOPIC "debug/wifi_fast", cached_ip ? "1" : "0");
-        mqttClient.publish(DEFAULT_TOPIC "debug/variant", rtc_data.debug_variant ? "1" : "0");
         sprintf(buff, "%u", rtc_data.lease_left_s);
         mqttClient.publish(DEFAULT_TOPIC "debug/lease_left_s", buff);
         // count:reason of the failures without a scan / of the failed wakes

@@ -57,13 +57,14 @@ Sensor values are published as plain strings, **not retained**, under `/pool-the
 - The access point (BSSID, channel) and the DHCP lease of the last scan are kept in `RtcData`, so a normal wake connects without a scan and without DHCP (`WIFI_FAST_TIMEOUT_MS`). If that fails, the same wake falls back to a scan with DHCP (`WIFI_TIMEOUT_MS`), then sleeps.
 - The leased address is reused only until its renewal time (T1), at most `WIFI_CACHE_MAX_S`; then a wake scans and runs DHCP again, so the address is never used without a valid lease. If the board stays awake that long, `loop()` turns DHCP back on. The cache is dropped when WiFi or the broker can't be reached.
 - Skipping only the scan isn't enough: right after a fast join the DHCP packets often get lost (measured: joined at 1.5 s, but no address after 4 s).
+- A third of the fast joins need a second attempt, 1 s later. Leaving the access point (`WiFi.disconnect()`) before deep sleep doesn't help: 69 % vs 63 % joined at the first attempt (29 vs 32 cycles), not significant.
 
 ## Battery
 
 - `vcc` (published while awake) is read under the WiFi load and jumps by ~30 mV; it drives only the low-battery light cutoff (`LIGHT_CUTOFF_MV`), which must see the voltage under load (the light sags it a lot).
 - `read_battery_at_rest()` reads VCC at the very start of `setup()`, before WiFi starts, as the OCV estimate: it adds back `BOOT_CURRENT_MA × R(T)`, where R grows in the cold, using the BME280 temperature from the previous wake (stored in `RtcData`). The true OCV hardly depends on temperature; the cold effect is the higher internal resistance. The coefficients in `def.h` are estimates. A check against 286 h of HA history (Dec 2026, 0-11 °C) found no measurable temperature dependence of `vcc_rest`, so they were left as they are; it needs warmer data to say more.
 - The estimate is smoothed by an EMA in `RtcData` and gives `soc` (18650 OCV table in `pool_logic.cpp`, taken from the former HA `compensation` sensor) and the adaptive sleep tier: `SLEEP_TIERS_S` / `SLEEP_TIER_MIN_MV` with `SLEEP_TIER_HYST_MV` hysteresis (longer interval at once, shorter only with the margin). A cold boot starts without hysteresis.
-- Measured awake time per cycle (debug build, Dec 2026): ~6.8 s, mostly the WiFi connect and the `SLEEP_AFTER_MS` wait for retained commands.
+- Measured awake time per cycle (debug build, Dec 2026, 69 cycles on 1.3.0): median 4.6 s, mean 5.1 s (6.7 / 7.1 s on 1.2.2), mostly the WiFi connect and the `SLEEP_AFTER_MS` wait for retained commands.
 
 ## Hardware notes
 
