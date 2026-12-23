@@ -15,6 +15,8 @@
 #include <Wire.h>
 #include <Adafruit_BME280.h>
 #include <Ticker.h>
+#include <lwip/dhcp.h>
+#include <lwip/netif.h>
 
 #include "def.h"
 #include "ha_discovery.h"
@@ -46,6 +48,11 @@ static bool bme280_normal_mode; // continuous readings instead of forced ones
 static uint32_t ds18b20_start;  // start of the conversion launched in setup()
 static bool ds18b20_started;    // that conversion wasn't read yet
 static Ticker setup_watchdog;
+static bool cached_ip; // the IP address comes from RTC memory, DHCP is off
+// WiFi diagnostics for the debug build
+#define WIFI_REASON_NO_IP 255
+static volatile uint32_t wifi_joined_ms; // joined the access point, before DHCP
+static volatile uint8_t wifi_reason;     // why there is no connection, see rtc_data.h
 // Light and sleep state, rebuilt from retained commands on every wake
 static pool::ControlState control;
 static uint32_t time_stamp_sleep, time_stamp_publish, time_stamp_reconnect, disconnected_time_stamp;
@@ -121,6 +128,8 @@ void write_rtc_data()
 {
     rtc_data.magic = RTC_DATA_MAGIC;
     rtc_data.awake_ms = millis();
+    rtc_data.lease_left_s = pool::lease_left_after_sleep(rtc_data.lease_left_s, rtc_data.awake_ms,
+                                                         pool::sleep_tier_seconds(rtc_data.sleep_tier));
     ESP.rtcUserMemoryWrite(RTC_DATA_OFFSET, (uint32_t *)&rtc_data, sizeof(rtc_data));
 }
 
@@ -139,6 +148,15 @@ void go_sleep(bool publish_state)
     if (mqttClient.connected())
         mqttClient.disconnect();
     delay(GO_SLEEP_SETTLE_MS);
+#ifdef DEBUG_AWAKE_TIME
+    // Experiment: does leaving the access point on every second sleep make the next join faster?
+    rtc_data.debug_variant ^= 1;
+    if (rtc_data.debug_variant)
+    {
+        WiFi.disconnect();
+        delay(GO_SLEEP_SETTLE_MS);
+    }
+#endif
     write_rtc_data();
     ESP.deepSleep(pool::sleep_duration_us(pool::sleep_tier_seconds(rtc_data.sleep_tier)));
 }
@@ -481,6 +499,80 @@ bool mqtt_connect()
     return mqttClient.connected();
 }
 
+/**
+ * @brief Wait for WiFi (including DHCP)
+ *
+ * @return true if connected within timeout_ms
+ */
+bool wait_wifi(uint32_t timeout_ms)
+{
+    const uint32_t start = millis();
+    while (WiFi.status() != WL_CONNECTED)
+    {
+        if (millis() - start > timeout_ms)
+            return false;
+        delay(10);
+    }
+    return true;
+}
+
+/**
+ * @brief Time until the current DHCP lease has to be renewed, 0 if unknown
+ */
+uint32_t dhcp_renew_time_s()
+{
+    for (const netif *n = netif_list; n; n = n->next)
+    {
+        const dhcp *d = netif_dhcp_data(n);
+        if (d && ip_2_ip4(&n->ip_addr)->addr == WiFi.localIP().v4())
+            return d->offered_t1_renew;
+    }
+    return 0;
+}
+
+/**
+ * @brief Finish the connection started in setup(). If the cached access point doesn't
+ * answer, forget it and connect with a scan and DHCP. The result is remembered for the
+ * next wakes; a failed wake leaves no cache, so the next one starts with a scan.
+ *
+ * @param fast the connection was started with the cached access point
+ * @param started_ms millis() at WiFi.begin()
+ * @return true if connected
+ */
+bool finish_wifi_connect(bool fast, uint32_t started_ms)
+{
+    if (fast)
+    {
+        if (wait_wifi(pool::remaining_ms(started_ms, millis(), WIFI_FAST_TIMEOUT_MS)))
+        {
+            return true;
+        }
+        rtc_data.fast_fails++;
+        rtc_data.fast_fail_reason = wifi_reason;
+        rtc_data.wifi_channel = 0;
+        WiFi.disconnect();
+        WiFi.config(0U, 0U, 0U); // DHCP
+        cached_ip = false;
+        wifi_reason = 0;
+        WiFi.begin(ssid, pass);
+    }
+
+    if (!wait_wifi(WIFI_TIMEOUT_MS))
+    {
+        rtc_data.wifi_fails++;
+        rtc_data.wifi_fail_reason = wifi_reason;
+        return false;
+    }
+    memcpy(rtc_data.wifi_bssid, WiFi.BSSID(), sizeof(rtc_data.wifi_bssid));
+    rtc_data.wifi_channel = WiFi.channel();
+    rtc_data.ip = WiFi.localIP().v4();
+    rtc_data.gateway = WiFi.gatewayIP().v4();
+    rtc_data.netmask = WiFi.subnetMask().v4();
+    rtc_data.dns = WiFi.dnsIP().v4();
+    rtc_data.lease_left_s = std::min<uint32_t>(dhcp_renew_time_s(), WIFI_CACHE_MAX_S);
+    return true;
+}
+
 void setup()
 {
     read_rtc_data();
@@ -492,7 +584,27 @@ void setup()
 
     WiFi.mode(WIFI_STA);
     WiFi.hostname(HOSTNAME); // before begin(), so DHCP sends it
-    WiFi.begin(ssid, pass);
+    static WiFiEventHandler on_joined = WiFi.onStationModeConnected(
+        [](const WiFiEventStationModeConnected &)
+        {
+            wifi_joined_ms = millis();
+            wifi_reason = WIFI_REASON_NO_IP;
+        });
+    static WiFiEventHandler on_disconnected = WiFi.onStationModeDisconnected(
+        [](const WiFiEventStationModeDisconnected &e) { wifi_reason = e.reason; });
+    const bool wifi_fast = pool::wifi_cache_usable(rtc_data_valid, rtc_data.wifi_channel,
+                                                   rtc_data.lease_left_s);
+    const uint32_t wifi_started_ms = millis();
+    if (wifi_fast)
+    {
+        cached_ip = WiFi.config(rtc_data.ip, rtc_data.gateway, rtc_data.netmask, rtc_data.dns);
+        WiFi.begin(ssid, pass, rtc_data.wifi_channel, rtc_data.wifi_bssid);
+    }
+    else
+    {
+        rtc_data.wifi_channel = 0;
+        WiFi.begin(ssid, pass);
+    }
 
     // Arduino OTA initializing
     ArduinoOTA.setHostname(OTA_HOSTNAME);
@@ -505,15 +617,13 @@ void setup()
     Wire.begin(SDA_PIN, SCL_PIN);
     init_sensors();
 
-    uint8_t cnt = 0;
-    while (WiFi.status() != WL_CONNECTED)
-    {
-        delay(100);
-        cnt++;
-        // Fall asleep if the WiFi network isn't reached in ~5 s
-        if (cnt > 50)
-            go_sleep(false);
-    }
+    // Fall asleep if the WiFi network isn't reached
+    if (!finish_wifi_connect(wifi_fast, wifi_started_ms))
+        go_sleep(false);
+
+#ifdef DEBUG_AWAKE_TIME
+    const uint32_t wifi_ready_ms = millis();
+#endif
 
     mqttClient.setServer(MQTT_SERVER, MQTT_SERVER_PORT);
     mqttClient.setCallback(callback);
@@ -521,10 +631,23 @@ void setup()
     if (mqtt_connect())
     {
 #ifdef DEBUG_AWAKE_TIME
+        char buff[12];
+        mqttClient.publish(DEFAULT_TOPIC "debug/wifi_fast", cached_ip ? "1" : "0");
+        mqttClient.publish(DEFAULT_TOPIC "debug/variant", rtc_data.debug_variant ? "1" : "0");
+        sprintf(buff, "%u", rtc_data.lease_left_s);
+        mqttClient.publish(DEFAULT_TOPIC "debug/lease_left_s", buff);
+        // count:reason of the failures without a scan / of the failed wakes
+        char fails[24];
+        sprintf(fails, "%u:%u/%u:%u", rtc_data.fast_fails, rtc_data.fast_fail_reason,
+                rtc_data.wifi_fails, rtc_data.wifi_fail_reason);
+        mqttClient.publish(DEFAULT_TOPIC "debug/wifi_fails", fails);
+        sprintf(buff, "%u", wifi_joined_ms);
+        mqttClient.publish(DEFAULT_TOPIC "debug/wifi_joined_ms", buff);
+        sprintf(buff, "%u", wifi_ready_ms);
+        mqttClient.publish(DEFAULT_TOPIC "debug/wifi_ready_ms", buff);
         // Awake time of the previous cycle (without ~0.1-0.3 s of ROM boot before millis() starts)
         if (rtc_data_valid)
         {
-            char buff[12];
             sprintf(buff, "%u", rtc_data.awake_ms);
             mqttClient.publish(DEFAULT_TOPIC "debug/awake_ms", buff);
         }
@@ -541,6 +664,7 @@ void setup()
     // Fall asleep if can't connect to the broker
     else
     {
+        rtc_data.wifi_channel = 0; // the cached IP address may be wrong: use DHCP next time
         go_sleep(false);
     }
 
@@ -579,6 +703,13 @@ void loop()
             {
                 vcc_mv = read_filter_vcc();
             }
+        }
+
+        // Staying awake with the cached IP address: DHCP has to renew the lease from now on
+        if (cached_ip && millis() / 1000 >= rtc_data.lease_left_s)
+        {
+            cached_ip = false;
+            WiFi.config(0U, 0U, 0U);
         }
 
         // Reconnect to the broker, one attempt per MQTT_RECONNECT_INTERVAL_MS

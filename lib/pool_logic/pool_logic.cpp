@@ -239,6 +239,17 @@ namespace pool
                wakes_since_publish >= refresh_wakes;
     }
 
+    bool wifi_cache_usable(bool rtc_valid, uint8_t channel, uint32_t lease_left_s)
+    {
+        return rtc_valid && channel >= 1 && channel <= 13 && lease_left_s > 0;
+    }
+
+    uint32_t lease_left_after_sleep(uint32_t lease_left_s, uint32_t awake_ms, uint32_t sleep_s)
+    {
+        const uint32_t used = awake_ms / 1000 + 1 + sleep_s;
+        return lease_left_s > used ? lease_left_s - used : 0;
+    }
+
     bool rssi_valid(int rssi)
     {
         return rssi >= -120 && rssi <= -1;

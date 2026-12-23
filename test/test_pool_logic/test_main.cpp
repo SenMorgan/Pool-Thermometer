@@ -424,6 +424,35 @@ void test_remaining_ms_millis_overflow()
     TEST_ASSERT_EQUAL_UINT32(650, pool::remaining_ms(0xFFFFFFCEUL, 50, 750)); // 100 ms elapsed
 }
 
+// ---------------------------------------------------------------- WiFi cache
+
+void test_wifi_cache_rejects_invalid_rtc() { TEST_ASSERT_FALSE(pool::wifi_cache_usable(false, 6, 3600)); }
+
+void test_wifi_cache_rejects_bad_channel()
+{
+    TEST_ASSERT_FALSE(pool::wifi_cache_usable(true, 0, 3600)); // 0 = nothing cached
+    TEST_ASSERT_FALSE(pool::wifi_cache_usable(true, 14, 3600));
+}
+
+void test_wifi_cache_accepts_all_channels()
+{
+    TEST_ASSERT_TRUE(pool::wifi_cache_usable(true, 1, 3600));
+    TEST_ASSERT_TRUE(pool::wifi_cache_usable(true, 13, 1));
+}
+
+void test_wifi_cache_rejects_used_up_lease() { TEST_ASSERT_FALSE(pool::wifi_cache_usable(true, 6, 0)); }
+
+void test_lease_left_counts_awake_and_sleep()
+{
+    TEST_ASSERT_EQUAL_UINT32(3292, pool::lease_left_after_sleep(3600, 7999, 300)); // awake rounded up to 8 s
+}
+
+void test_lease_left_stops_at_zero()
+{
+    TEST_ASSERT_EQUAL_UINT32(0, pool::lease_left_after_sleep(308, 8000, 300));
+    TEST_ASSERT_EQUAL_UINT32(0, pool::lease_left_after_sleep(100, 8000, 300));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -485,5 +514,11 @@ int main()
     RUN_TEST(test_remaining_ms_partial);
     RUN_TEST(test_remaining_ms_elapsed);
     RUN_TEST(test_remaining_ms_millis_overflow);
+    RUN_TEST(test_wifi_cache_rejects_invalid_rtc);
+    RUN_TEST(test_wifi_cache_rejects_bad_channel);
+    RUN_TEST(test_wifi_cache_accepts_all_channels);
+    RUN_TEST(test_wifi_cache_rejects_used_up_lease);
+    RUN_TEST(test_lease_left_counts_awake_and_sleep);
+    RUN_TEST(test_lease_left_stops_at_zero);
     return UNITY_END();
 }
