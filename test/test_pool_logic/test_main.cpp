@@ -200,65 +200,6 @@ void test_retained_order_light_then_sleep_on()
     TEST_ASSERT_TRUE(s.sleep_enabled);
 }
 
-// ---------------------------------------------------------------- payloads
-
-static bool parse(const char *str, bool &on)
-{
-    size_t len = 0;
-    while (str[len])
-        len++;
-    return pool::parse_on_off((const uint8_t *)str, (unsigned int)len, on);
-}
-
-void test_parse_on_off_accepts()
-{
-    bool on = false;
-    TEST_ASSERT_TRUE(parse("1", on));
-    TEST_ASSERT_TRUE(on);
-    TEST_ASSERT_TRUE(parse("0", on));
-    TEST_ASSERT_FALSE(on);
-}
-
-void test_parse_on_off_rejects_ha_defaults()
-{
-    bool on = false;
-    TEST_ASSERT_FALSE(parse("ON", on));
-    TEST_ASSERT_FALSE(parse("OFF", on));
-    TEST_ASSERT_FALSE(parse("true", on));
-    TEST_ASSERT_FALSE(parse("10", on));
-}
-
-void test_parse_on_off_rejects_empty_retained()
-{
-    bool on = false;
-    TEST_ASSERT_FALSE(pool::parse_on_off(nullptr, 0, on));
-    TEST_ASSERT_FALSE(parse("", on));
-}
-
-// ---------------------------------------------------------------- discovery helpers
-
-void test_crc32_check_value()
-{
-    const char *str = "123456789";
-    TEST_ASSERT_EQUAL_HEX32(0xCBF43926, pool::crc32_final(pool::crc32_update(0xFFFFFFFF, (const uint8_t *)str, 9)));
-}
-
-void test_crc32_chunked()
-{
-    const char *str = "123456789";
-    uint32_t c = pool::crc32_update(0xFFFFFFFF, (const uint8_t *)str, 4);
-    c = pool::crc32_update(c, (const uint8_t *)str + 4, 5);
-    TEST_ASSERT_EQUAL_HEX32(0xCBF43926, pool::crc32_final(c));
-}
-
-void test_discovery_needed_skips_same_on_sleep_wake() { TEST_ASSERT_FALSE(pool::discovery_needed(true, true, 0x1234, 0x1234, 5, 100)); }
-void test_discovery_needed_on_cold_boot() { TEST_ASSERT_TRUE(pool::discovery_needed(false, true, 0x1234, 0x1234, 5, 100)); }
-void test_discovery_needed_rtc_garbage() { TEST_ASSERT_TRUE(pool::discovery_needed(true, false, 0x1234, 0x1234, 5, 100)); }
-void test_discovery_needed_on_change() { TEST_ASSERT_TRUE(pool::discovery_needed(true, true, 0x1234, 0x5678, 5, 100)); }
-// Broker lost its retained messages or the device was deleted in HA: refresh periodically
-void test_discovery_needed_periodic_refresh() { TEST_ASSERT_TRUE(pool::discovery_needed(true, true, 0x1234, 0x1234, 100, 100)); }
-void test_discovery_needed_before_refresh() { TEST_ASSERT_FALSE(pool::discovery_needed(true, true, 0x1234, 0x1234, 99, 100)); }
-
 void test_rssi_valid()
 {
     TEST_ASSERT_TRUE(pool::rssi_valid(-67));
@@ -557,17 +498,6 @@ int main()
     RUN_TEST(test_retained_order_light_then_sleep_off);
     RUN_TEST(test_retained_order_sleep_off_then_light);
     RUN_TEST(test_retained_order_light_then_sleep_on);
-    RUN_TEST(test_parse_on_off_accepts);
-    RUN_TEST(test_parse_on_off_rejects_ha_defaults);
-    RUN_TEST(test_parse_on_off_rejects_empty_retained);
-    RUN_TEST(test_crc32_check_value);
-    RUN_TEST(test_crc32_chunked);
-    RUN_TEST(test_discovery_needed_skips_same_on_sleep_wake);
-    RUN_TEST(test_discovery_needed_on_cold_boot);
-    RUN_TEST(test_discovery_needed_rtc_garbage);
-    RUN_TEST(test_discovery_needed_on_change);
-    RUN_TEST(test_discovery_needed_periodic_refresh);
-    RUN_TEST(test_discovery_needed_before_refresh);
     RUN_TEST(test_rssi_valid);
     RUN_TEST(test_soc_table_points);
     RUN_TEST(test_soc_clamps);

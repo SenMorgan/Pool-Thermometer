@@ -65,6 +65,7 @@ namespace pool
         {
             hal_.setLight(false);
             mode_ = guard_.begin();
+            reason_ = hal_.restartReason(); // on every boot: reading it removes the crash mark
             hal_.armWatchdog(SETUP_TIMEOUT_MS);
             vcc_rest_mv_ = hal_.readVccMv(); // before WiFi starts
             if (mode_ != BootGuard::Mode::Normal)
@@ -231,9 +232,8 @@ namespace pool
             }
 
             // Somebody switched the board on, pressed reset or updated it. Not after a crash
-            const char *reason = hal_.restartReason();
-            const bool expected = strcmp(reason, "power_on") == 0 || strcmp(reason, "external") == 0 ||
-                                  (strcmp(reason, "software") == 0 && guard_.restartWasPlanned());
+            const bool expected = strcmp(reason_, "power_on") == 0 || strcmp(reason_, "external") == 0 ||
+                                  (strcmp(reason_, "software") == 0 && guard_.restartWasPlanned());
             anomaly_ = woke ? !ok : !expected;
             if (!woke && expected)
                 rtc_.rescue_pending = RESCUE_WINDOW_MS > 0;
@@ -470,7 +470,7 @@ namespace pool
 
             StateValues v;
             v.rssi_dbm = hal_.rssi();
-            v.restart_reason = hal_.restartReason();
+            v.restart_reason = reason_;
             v.awake_ms_valid = rtc_valid_;
             v.awake_ms = rtc_.awake_ms;
             v.readings = validated(raw, settings_.bottom_offset_c);
@@ -753,6 +753,7 @@ namespace pool
 
         RtcData rtc_ = {};
         bool rtc_valid_ = false; // a deep-sleep wake with an intact blob
+        const char *reason_ = "";
         BootGuard::Mode mode_ = BootGuard::Mode::Normal;
         volatile Phase phase_ = Phase::Other;
         volatile bool asleep_ = false;

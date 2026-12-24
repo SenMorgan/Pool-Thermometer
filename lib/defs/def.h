@@ -30,54 +30,10 @@
 #define STATE_JSON_BYTES  400
 #define MQTT_BUFFER_BYTES 512
 
-// Firmware version, reported to Home Assistant via MQTT discovery
-#define FIRMWARE_VERSION "1.3.0"
-
-// MQTT definitions
-#define DEFAULT_TOPIC             "pool-thermometer/"
-// Only the commands, so the device doesn't receive its own publications back
-#define MQTT_SUBSCRIBE_TOPIC       DEFAULT_TOPIC "set/#"
-// Availability: retained "online" after every connect, retained "offline" as the LWT.
-// The board disconnects cleanly before deep sleep, so the LWT fires only on a real fault.
-#define MQTT_AVAILABILITY_TOPIC    DEFAULT_TOPIC "availability"
-#define MQTT_PAYLOAD_AVAILABLE     "online"
-#define MQTT_PAYLOAD_NOT_AVAILABLE "offline"
-#define MQTT_WILL_QOS              1
-#define MQTT_WILL_RETAIN           true
-#define MQTT_CMD_TOPIC_LIGHT      DEFAULT_TOPIC "set/light"
-#define MQTT_STATE_TOPIC_LIGHT    DEFAULT_TOPIC "state/light"
-#define MQTT_CMD_TOPIC_SLEEP      DEFAULT_TOPIC "set/sleep"
-#define MQTT_STATE_TOPIC_SLEEP    DEFAULT_TOPIC "state/sleep"
-// Measurements, not retained
-#define MQTT_UPPER_WATER_TOPIC     DEFAULT_TOPIC "ds18b20/upper-water-temp"
-#define MQTT_BOTTOM_WATER_TOPIC    DEFAULT_TOPIC "ds18b20/bottom-water-temp"
-#define MQTT_AIR_TEMP_TOPIC        DEFAULT_TOPIC "bme280/temp"
-#define MQTT_AIR_HUM_TOPIC         DEFAULT_TOPIC "bme280/hum"
-#define MQTT_AIR_PRESS_TOPIC       DEFAULT_TOPIC "bme280/press"
-#define MQTT_VCC_TOPIC             DEFAULT_TOPIC "vcc" // voltage under load, mV
-// Diagnostic sensors
-#define MQTT_RSSI_TOPIC            DEFAULT_TOPIC "rssi"
-#define MQTT_SLEEP_TIME_TOPIC      DEFAULT_TOPIC "sleep_time" // retained, current sleep interval, s
-#define MQTT_SOC_TOPIC             DEFAULT_TOPIC "soc"      // battery state of charge, %
-#define MQTT_VCC_REST_TOPIC        DEFAULT_TOPIC "vcc_rest" // raw rest voltage, mV
-#define MQTT_CMD_ON               "1"
-#define MQTT_CMD_OFF              "0"
-
 // Shortest deep sleep interval in seconds (first of SLEEP_TIERS_S below)
 #define MIN_SLEEP_TIME_S          60
 // Longest deep sleep interval in seconds (last of SLEEP_TIERS_S below)
 #define MAX_SLEEP_TIME_S          600
-// Typical awake time per cycle in seconds (rounded up, see the debug awake time build)
-#define AWAKE_TIME_S              7
-// Sensors in HA expire after this time without a message: 3 * (MAX_SLEEP_TIME_S + AWAKE_TIME_S),
-// so three wakes can be missed at the longest tier. Plain integer literal: it is
-// stringified into the discovery JSON; checked by static_asserts.
-#define AVAILABILITY_TIMEOUT_S    1821
-// Republish discovery every N wakes (~50 min at the 60 s tier, ~8 h at 600 s), in case
-// the broker lost its retained messages or the device was deleted in HA
-#define DISCOVERY_REFRESH_WAKES   50
-// Wait for the retained commands from the broker before going to sleep
-#define SLEEP_AFTER_MS            2000
 // Longest wait for the echo of our own message, which ends the wait for the retained commands
 #define COMMAND_WAIT_FALLBACK_MS  2000
 // Wait after the light went off while the board was held awake

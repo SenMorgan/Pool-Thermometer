@@ -1,9 +1,7 @@
 /**
  * @file rtc_data.h
- * @brief Data kept in RTC user memory across deep sleep.
- *
- * RTC user memory survives deep sleep but not a power loss, so the content
- * is only trusted when the magic matches (and only after a deep-sleep wake).
+ * @brief Data kept in RTC user memory across deep sleep. It survives deep sleep and a reset, not a
+ * power loss. Blocks 126-127 belong to the crash mark of ha-device-kit.
  */
 
 #ifndef POOL_THERMOMETER_RTC_DATA_H
@@ -13,39 +11,7 @@
 
 #include "def.h"
 
-#define RTC_DATA_MAGIC  0x504F4F34UL // "POO4", change it together with the struct layout
-// Offset in 4-byte blocks: blocks 0-31 are used by eboot for OTA updates
-#define RTC_DATA_OFFSET 32
-
-struct RtcDataLegacy
-{
-    uint32_t magic;
-    uint32_t awake_ms;      // millis() just before the previous deep sleep
-    uint32_t discovery_crc; // CRC32 of the last successfully published discovery payload
-    uint32_t discovery_age; // wakes since the last successful discovery publish
-    float ocv_ema_mv;       // smoothed battery OCV estimate, 0 = none yet
-    float air_temp_c;       // BME280 temperature of the previous wake, NaN = none
-    uint32_t sleep_tier;    // current adaptive sleep tier
-    uint8_t wifi_bssid[6];  // access point of the last connection, to skip the scan
-    uint8_t wifi_channel;   // its channel, 0 = none
-    uint8_t reserved;
-    // Published by the debug build only. Reasons: SDK disconnect reason, 0 = none reported,
-    // 255 = joined the access point but got no IP address
-    uint8_t fast_fails;       // failed connects without a scan since a cold boot
-    uint8_t fast_fail_reason; // the last of them
-    uint8_t wifi_fails;       // failed wakes since a cold boot
-    uint8_t wifi_fail_reason; // the last of them
-    // DHCP lease of the last connect with a scan, reused until its renewal time
-    uint32_t ip;
-    uint32_t gateway;
-    uint32_t netmask;
-    uint32_t dns;
-    uint32_t lease_left_s; // time left before the lease has to be renewed
-};
-
-// rtcUserMemoryRead/Write work in whole 4-byte blocks
-static_assert(sizeof(RtcDataLegacy) % 4 == 0, "RtcDataLegacy size must be a multiple of 4 bytes");
-
+#define RTC_DATA_BLOCK   32           // 4-byte blocks; 0-31 are used by eboot for OTA updates
 #define RTC_BLOB_MAGIC   0x504F4F35UL // "POO5"
 #define RTC_BLOB_VERSION 1            // change it together with the struct layout
 #define RTC_BLOB_BYTES   128          // blocks 32-63
@@ -92,7 +58,7 @@ namespace pool
     };
 
     static_assert(sizeof(RtcData) + 16 <= RTC_BLOB_BYTES, "RtcData does not fit the RTC blob");
-    static_assert(32 + RTC_BLOB_BYTES / 4 <= RTC_GUARD_BLOCK, "the RTC ranges overlap");
+    static_assert(RTC_DATA_BLOCK + RTC_BLOB_BYTES / 4 <= RTC_GUARD_BLOCK, "the RTC ranges overlap");
 
 } // namespace pool
 

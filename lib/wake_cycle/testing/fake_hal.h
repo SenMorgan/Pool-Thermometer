@@ -43,7 +43,7 @@ namespace pool
             // What the firmware did
             bool lightOn = true; // the pin floats after a reset
             bool wifiIsUp = false, otaBegun = false, watchdogArmed = false, lastBeginCached = false;
-            bool airStarted = false, bmeNormal = false, dhcpOn = false;
+            bool airStarted = false, bmeNormal = false, dhcpOn = false, reasonRead = false;
             int otaHandles = 0, wifiBegins = 0, sleeps = 0, sensorBegins = 0;
             uint32_t sleptSeconds = 0, sleepAtMs = 0, watchdogAt = 0, lastWaitMs = 0;
 
@@ -56,7 +56,11 @@ namespace pool
             }
             uint32_t random() override { return 0x1234abcd; }
             bool deepSleepWake() override { return deepSleepWakeFlag; }
-            const char *restartReason() override { return deepSleepWakeFlag ? "deep_sleep" : reason; }
+            const char *restartReason() override
+            {
+                reasonRead = true;
+                return deepSleepWakeFlag ? "deep_sleep" : reason;
+            }
             void serialNumber(char out[13]) override
             {
                 TEST_ASSERT_TRUE_MESSAGE(wifiBegins > 0, "serialNumber() before wifiBegin()");
@@ -149,7 +153,7 @@ namespace pool
             {
                 lightOn = true;
                 wifiIsUp = otaBegun = watchdogArmed = lastBeginCached = false;
-                airStarted = bmeNormal = dhcpOn = false;
+                airStarted = bmeNormal = dhcpOn = reasonRead = false;
                 otaHandles = wifiBegins = sleeps = sensorBegins = 0;
                 sleptSeconds = sleepAtMs = lastWaitMs = 0;
             }

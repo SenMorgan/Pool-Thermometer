@@ -258,6 +258,7 @@ void test_crash_loop_reaches_ota_and_never_runs_forever()
     w.broker.clearLog();
     TEST_ASSERT_TRUE(w.wake(false));
     TEST_ASSERT_TRUE(w.hal.otaBegun);
+    TEST_ASSERT_TRUE(w.hal.reasonRead); // a crash mark left behind would spoil the next update
     TEST_ASSERT_EQUAL_INT(0, w.hal.sensorBegins);
     TEST_ASSERT_EQUAL_INT(0, w.s->mqtt.connectAttempts);
     WITHIN(60000u, 60100u, w.hal.sleepAtMs);

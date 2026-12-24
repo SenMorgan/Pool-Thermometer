@@ -236,43 +236,6 @@ namespace pool
         return (s.light_on ? 1 : 0) | (s.sleep_enabled ? 2 : 0);
     }
 
-    bool parse_on_off(const uint8_t *payload, unsigned int len, bool &on)
-    {
-        if (payload == nullptr || len != 1)
-            return false;
-        if (payload[0] == '1')
-            on = true;
-        else if (payload[0] == '0')
-            on = false;
-        else
-            return false;
-        return true;
-    }
-
-    uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t len)
-    {
-        // Bitwise, no table: a few KB of discovery payload take ~2 ms on the ESP8266
-        for (size_t i = 0; i < len; i++)
-        {
-            crc ^= data[i];
-            for (uint8_t bit = 0; bit < 8; bit++)
-                crc = (crc >> 1) ^ (0xEDB88320UL & (0UL - (crc & 1UL)));
-        }
-        return crc;
-    }
-
-    uint32_t crc32_final(uint32_t crc)
-    {
-        return crc ^ 0xFFFFFFFFUL;
-    }
-
-    bool discovery_needed(bool deep_sleep_wake, bool rtc_valid, uint32_t stored_crc, uint32_t current_crc,
-                          uint32_t wakes_since_publish, uint32_t refresh_wakes)
-    {
-        return !(deep_sleep_wake && rtc_valid && stored_crc == current_crc) ||
-               wakes_since_publish >= refresh_wakes;
-    }
-
     bool wifi_cache_usable(bool rtc_valid, uint8_t channel, uint32_t lease_left_s)
     {
         return rtc_valid && channel >= 1 && channel <= 13 && lease_left_s > 0;
