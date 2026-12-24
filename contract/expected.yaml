@@ -1,0 +1,84 @@
+# What Home Assistant must make of discovery.json (schema: docs/INTERFACES.md of ha-device-kit).
+# discovery.json next to this file is written by the native golden test (HAKIT_UPDATE_GOLDEN=1).
+kit_contract: 1
+device_class: B
+slug: pool-thermometer
+device_id: pool_thermometer
+expire_after: 1860
+device: {name: Pool Monitor, manufacturer: SenMorgan (DIY), model: "Pool Monitor (2x DS18B20 + BME280)"}
+migrated_object_ids:
+  upper_water_temperature: pool_monitor_upper_water_temperature
+  bottom_water_temperature: pool_monitor_bottom_water_temperature
+  air_temperature: pool_monitor_air_temperature
+  air_humidity: pool_monitor_air_humidity
+  air_pressure: pool_monitor_air_pressure
+  battery: pool_monitor_battery_soc
+  battery_voltage: pool_monitor_battery_voltage
+  battery_voltage_rest: pool_monitor_battery_voltage_rest
+  sleep_interval: pool_monitor_sleep_interval
+  rssi: pool_monitor_wi_fi_signal
+  light: pool_monitor_light
+  sleep_mode: pool_monitor_sleep_mode
+removed: []
+entities:
+  sensor.pool_monitor_wi_fi_signal: {key: rssi, device_class: signal_strength, unit: dBm, state_class: measurement, category: diagnostic, enabled: false}
+  sensor.pool_thermometer_restart_reason: {key: restart_reason, device_class: enum, unit: null, state_class: null, category: diagnostic, enabled: true, friendly_name: Pool Monitor Restart reason}
+  sensor.pool_thermometer_awake_ms: {key: awake_ms, device_class: duration, unit: ms, state_class: measurement, category: diagnostic, enabled: true, friendly_name: Pool Monitor Awake time}
+  sensor.pool_monitor_upper_water_temperature: {key: upper_water_temperature, device_class: temperature, unit: "°C", state_class: measurement, category: null, enabled: true, friendly_name: Pool Monitor Upper water temperature}
+  sensor.pool_monitor_bottom_water_temperature: {key: bottom_water_temperature, device_class: temperature, unit: "°C", state_class: measurement, category: null, enabled: true, friendly_name: Pool Monitor Bottom water temperature}
+  sensor.pool_monitor_air_temperature: {key: air_temperature, device_class: temperature, unit: "°C", state_class: measurement, category: null, enabled: true, friendly_name: Pool Monitor Air temperature}
+  sensor.pool_monitor_air_humidity: {key: air_humidity, device_class: humidity, unit: "%", state_class: measurement, category: null, enabled: true, friendly_name: Pool Monitor Air humidity}
+  sensor.pool_monitor_air_pressure: {key: air_pressure, device_class: atmospheric_pressure, unit: hPa, state_class: measurement, category: null, enabled: true, friendly_name: Pool Monitor Air pressure}
+  sensor.pool_monitor_battery_soc: {key: battery, device_class: battery, unit: "%", state_class: measurement, category: null, enabled: true, friendly_name: Pool Monitor Battery}
+  sensor.pool_monitor_battery_voltage: {key: battery_voltage, device_class: voltage, unit: mV, state_class: measurement, category: diagnostic, enabled: true, friendly_name: Pool Monitor Battery voltage}
+  sensor.pool_monitor_battery_voltage_rest: {key: battery_voltage_rest, device_class: voltage, unit: mV, state_class: measurement, category: diagnostic, enabled: true, friendly_name: Pool Monitor Battery rest voltage}
+  sensor.pool_monitor_sleep_interval: {key: sleep_interval, device_class: duration, unit: s, state_class: null, category: diagnostic, enabled: true, friendly_name: Pool Monitor Sleep interval}
+  sensor.pool_thermometer_sensor_status: {key: sensor_status, device_class: enum, unit: null, state_class: null, category: diagnostic, enabled: true, friendly_name: Pool Monitor Sensor status}
+state_samples:
+  # The strings test_state_doc asserts (test_document_exact, test_cold_boot_document): keep them in step
+  - payload: '{"rssi":-75,"restart_reason":"deep_sleep","awake_ms":2710,"upper_water_temperature":12.34,"bottom_water_temperature":12.01,"air_temperature":10.50,"air_humidity":88.12,"air_pressure":1013.25,"battery":55,"battery_voltage":3820,"battery_voltage_rest":3850,"sleep_interval":600,"sensor_status":"ok"}'
+    expect:
+      sensor.pool_thermometer_restart_reason: deep_sleep
+      sensor.pool_thermometer_awake_ms: "2710"
+      sensor.pool_monitor_upper_water_temperature: "12.34"
+      sensor.pool_monitor_bottom_water_temperature: "12.01"
+      sensor.pool_monitor_air_temperature: "10.5"
+      sensor.pool_monitor_air_humidity: "88.12"
+      sensor.pool_monitor_air_pressure: "1013.25"
+      sensor.pool_monitor_battery_soc: "55"
+      sensor.pool_monitor_battery_voltage: "3820"
+      sensor.pool_monitor_battery_voltage_rest: "3850"
+      sensor.pool_monitor_sleep_interval: "600"
+      sensor.pool_thermometer_sensor_status: ok
+  - payload: '{"rssi":null,"restart_reason":"power_on","awake_ms":null,"upper_water_temperature":null,"bottom_water_temperature":null,"air_temperature":null,"air_humidity":null,"air_pressure":null,"battery":55,"battery_voltage":null,"battery_voltage_rest":3850,"sleep_interval":60,"sensor_status":"multiple_failed"}'
+    expect:
+      sensor.pool_thermometer_restart_reason: power_on
+      sensor.pool_thermometer_awake_ms: unknown
+      sensor.pool_monitor_upper_water_temperature: unknown
+      sensor.pool_monitor_bottom_water_temperature: unknown
+      sensor.pool_monitor_air_temperature: unknown
+      sensor.pool_monitor_air_humidity: unknown
+      sensor.pool_monitor_air_pressure: unknown
+      sensor.pool_monitor_battery_soc: "55"
+      sensor.pool_monitor_battery_voltage: unknown
+      sensor.pool_monitor_battery_voltage_rest: "3850"
+      sensor.pool_monitor_sleep_interval: "60"
+      sensor.pool_thermometer_sensor_status: multiple_failed
+controls:
+  switch.pool_monitor_light:
+    key: light
+    category: null
+    friendly_name: Pool Monitor Light
+    states: [{payload: "ON", expect: "on"}, {payload: "OFF", expect: "off"}]
+    commands:
+      - {service: switch.turn_on, data: {}, expect_payload: "ON"}
+      - {service: switch.turn_off, data: {}, expect_payload: "OFF"}
+  switch.pool_monitor_sleep_mode:
+    key: sleep_mode
+    category: config
+    friendly_name: Pool Monitor Sleep mode
+    states: [{payload: "ON", expect: "on"}, {payload: "OFF", expect: "off"}]
+    commands:
+      - {service: switch.turn_on, data: {}, expect_payload: "ON"}
+      - {service: switch.turn_off, data: {}, expect_payload: "OFF"}
+events: {}

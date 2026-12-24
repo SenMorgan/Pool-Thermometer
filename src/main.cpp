@@ -19,7 +19,7 @@
 #include <lwip/netif.h>
 
 #include "def.h"
-#include "ha_discovery.h"
+#include "ha_discovery_legacy.h"
 #include "pool_logic.h"
 #include "rtc_data.h"
 #include "settings.h"
