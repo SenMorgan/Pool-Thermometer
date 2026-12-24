@@ -35,6 +35,7 @@ A host GCC compiler is needed (e.g. [WinLibs](https://winlibs.com/) on Windows).
 - The light keeps the device awake, because a GPIO output can't be held through deep sleep.
 - On a low battery (`LIGHT_CUTOFF_MV`) the light is switched off and sleep mode is forced on.
 - A sensor value that failed to read (disconnected DS18B20, -127 / 85 °C, NaN) is not published at all, instead of sending a placeholder.
+- If the startup takes longer than 30 s (`SETUP_TIMEOUT_MS`), the device is forced to sleep, so a stuck sensor can't drain the battery.
 
 ## Wiring (ESP-01)
 | Signal                      | GPIO | Pin |
@@ -61,6 +62,12 @@ The deep sleep interval depends on the battery voltage:
 A longer interval is used at once, a shorter one only with a 30 mV margin, so the interval doesn't flap at a boundary.
 
 While the solar panel is charging, the measured voltage is above the open-circuit voltage, so the state of charge reads higher in sunlight and settles after dark.
+
+## Fast WiFi connect
+To save battery, the device keeps the access point (BSSID and channel) and its DHCP lease in RTC memory during deep sleep. A normal wake-up connects without a scan and without DHCP, and is online about 1.5 s after boot instead of 4.2 s. The median awake time is 4.6 s per wake-up (measured on one device).
+
+- The leased address is reused only until its renewal time, and for 4 hours at most. Then the device scans and runs DHCP again.
+- If the fast connect fails, the same wake-up falls back to a normal connect with a scan and DHCP.
 
 ## Home Assistant
 The device announces itself via [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery), no YAML is needed.
@@ -92,11 +99,12 @@ The device disconnects cleanly before deep sleep, so it stays `online` while sle
 A device that stopped reporting (e.g. a dead battery) is detected by `expire_after` on every sensor: they become unavailable after 3 of the longest sleep intervals (~30 min) without data. The two switches keep showing their last state.
 
 ## Dependencies
-All dependencies will be automatically installed by PlatformIO:
-- PubSubClient@^2.8
-- OneWire@^2.3.6
-- DallasTemperature@^3.9.1
-- Adafruit BME280 Library@^2.2.2
+All dependencies will be automatically installed by PlatformIO. The firmware versions are pinned in `platformio.ini`:
+- Platform espressif8266@4.2.1
+- PubSubClient@2.8
+- OneWire@2.3.7
+- DallasTemperature@3.11.0
+- Adafruit BME280 Library@2.2.2
 - ArduinoJson@^7 (unit tests only)
 
 ## Copyright
