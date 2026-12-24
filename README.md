@@ -28,7 +28,7 @@ The project was created in PlatformIO 16.11.2021
 An empty mandatory setting stops the build. `platformio_override.ini` contains your credentials and is ignored by git: never commit it.
 
 ### OTA update
-The device listens for updates only while it is awake:
+The device listens for updates only while it is awake. Update only with a battery rest voltage of at least 3750 mV, and do not interrupt the power until the first values of the new firmware have arrived.
 1. Switch **Sleep mode** off in Home Assistant and wait for the next wake-up. The device then stays awake and publishes every 10 s.
 2. `pio run -e esp01_1m_OTA -t upload`
 3. Switch **Sleep mode** back on.
