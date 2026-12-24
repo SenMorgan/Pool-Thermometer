@@ -178,6 +178,7 @@ namespace pool
             hakit::testing::FakeRtc rtc{RTC_BLOB_BYTES};
             hakit::testing::FakeRtc guard{RTC_GUARD_BYTES};
             Settings settings;
+            const char *login = "secret";
             // 1 kB with the serial number slot
             std::string payload = "{\"dev\":{\"sn\":\"############\"},\"cmps\":{\"x\":\"" + std::string(1000, 'x') + "\"}}";
 
@@ -209,7 +210,7 @@ namespace pool
                 hal.readings.air_pressure_hpa = 1013.25f;
                 settings.mqtt_host = "broker";
                 settings.mqtt_port = 1883;
-                settings.mqtt_password = "secret";
+                settings.mqtt_password = login;
                 settings.bottom_offset_c = -0.33f;
             }
 

@@ -12,30 +12,53 @@ The project was created in PlatformIO 16.11.2021
 <br>
 
 ## Build and settings
-1. Install (if you haven't already) [PlatformIO](https://platformio.org/) extension for VS Code.
-2. Create a copy of `platformio_override.ini.example` and rename it to `platformio_override.ini`.
-3. Set your own values in `platformio_override.ini`.
-4. Update hardware and other settings in `lib/defs/def.h` file if needed (the DS18B20 ROM addresses are there).
-5. Build and upload the project to your ESP device using PlatformIO (`esp01_1m_USB` or `esp01_1m_OTA` environment).
+1. Install [PlatformIO](https://platformio.org/).
+2. Copy `platformio_override.ini.example` to `platformio_override.ini` and replace every `***`.
+3. Build and upload: `pio run -e esp01_1m_USB -t upload`.
 
-> `platformio_override.ini` contains your credentials and is ignored by git - never commit it.
+| Setting | Meaning |
+|---|---|
+| `ota_password`, `ota_host` | OTA password (firmware and upload), address of the device |
+| `WIFI_SSID`, `WIFI_PASSWORD` | WiFi |
+| `MQTT_HOST`, `MQTT_PORT`, `MQTT_PASSWORD` | broker; the login is the slug, `pool-thermometer` |
+| `DS18B20_UPPER_ROM`, `DS18B20_BOTTOM_ROM` | addresses of the two water probes |
+| `VCC_CORR_COEFFICIENT`, `VCC_CORR_OFFSET_MV` | optional: calibration of the voltage measurement |
+| `BOTTOM_WATER_OFFSET_C` | optional: added to the readings of the bottom probe |
+
+An empty mandatory setting stops the build. `platformio_override.ini` contains your credentials and is ignored by git: never commit it.
 
 ### OTA update
-The device accepts OTA updates only while it is awake. Turn the **Sleep Mode** switch off in Home Assistant, wait for the next wake-up (the device then stays awake), upload with the `esp01_1m_OTA` environment (`--upload-port <device IP>` if the hostname does not resolve) and turn **Sleep Mode** back on. While awake, the device announces itself over mDNS; to disable that, add `-DOTA_USE_MDNS=false` to `build_flags` in `platformio_override.ini`.
+The device listens for updates only while it is awake:
+1. Switch **Sleep mode** off in Home Assistant and wait for the next wake-up. The device then stays awake and publishes every 10 s.
+2. `pio run -e esp01_1m_OTA -t upload`
+3. Switch **Sleep mode** back on.
+
+If the device doesn't obey the switch, power-cycle it: it then listens for 60 s after the start, whatever the broker says (not on a nearly empty battery). [CLAUDE.md](CLAUDE.md) has the exact commands for this window and for going back to 1.3.0.
+
+An image must stay below ~380 kB, or the next one doesn't fit next to it.
 
 ### Tests
-The hardware-independent logic (`lib/pool_logic`) and the discovery payload are covered by unit tests that run on the PC:
 ```
 pio test -e native
 ```
-A host GCC compiler is needed (e.g. [WinLibs](https://winlibs.com/) on Windows).
+runs the logic, whole simulated wake cycles and the discovery document on the PC. A host GCC compiler is needed (e.g. [WinLibs](https://winlibs.com/) on Windows). The contract tests in `contract/` run the discovery document through a real Home Assistant in Docker, see `ha-device-kit`.
 
 ### Notes
 - Serial output is not available: the TX and RX pins are used for OneWire and the light.
 - The light keeps the device awake, because a GPIO output can't be held through deep sleep.
 - On a low battery (`LIGHT_CUTOFF_MV`) the light is switched off and sleep mode is forced on.
-- A sensor value that failed to read (disconnected DS18B20, -127 / 85 °C, NaN) is not published at all, instead of sending a placeholder.
-- If the startup takes longer than 30 s (`SETUP_TIMEOUT_MS`), the device is forced to sleep, so a stuck sensor can't drain the battery.
+- Known limitation: there is no deep-discharge protection. The device wakes up every 10 minutes at any voltage.
+
+### What happens when something fails
+| Failure | Reaction |
+|---|---|
+| A sensor doesn't answer | its value is `null` (unknown), `sensor_status` names it |
+| The BME280 hangs | forced sleep after 5 s, then 10 wakes without it |
+| WiFi or the broker is not reachable | sleep; from the second time in a row the sleep doubles, up to 10 minutes |
+| WiFi works, the broker doesn't | additionally a 60 s OTA window at the 8th failed wake and then every 36th |
+| Broker lost while held awake | reconnect after 5, 10, 20, 40 s; sleep after 120 s |
+| Anything hangs | forced sleep 30 s after the start |
+| Three boots in a row crash or hang | a 60 s OTA window, then 10 minutes of sleep and one normal attempt; the window opens at every 6th such round |
 
 ## Wiring (ESP-01)
 | Signal                      | GPIO | Pin |
@@ -45,7 +68,7 @@ A host GCC compiler is needed (e.g. [WinLibs](https://winlibs.com/) on Windows).
 | DS18B20 data (OneWire)      | 1    | TX  |
 | Light output                | 3    | RX  |
 
-The BME280 uses the alternate I2C address `0x76`. Supply voltage is measured by the internal ADC (`ADC_MODE(ADC_VCC)`), so no voltage divider is needed; calibrate `VCC_CORR_COEFFICIENT` and `VCC_CORR_OFFSET_MV` in `def.h` for your board.
+The BME280 uses the alternate I2C address `0x76`. Supply voltage is measured by the internal ADC (`ADC_MODE(ADC_VCC)`), so no voltage divider is needed; calibrate `VCC_CORR_COEFFICIENT` and `VCC_CORR_OFFSET_MV` for your board.
 
 ## Battery and sleep interval
 The battery (two 18650 Li-ion cells in parallel, charged by a small solar panel) voltage is measured right after the wake-up, before WiFi starts, so the WiFi and light load don't distort it. The voltage drop under the boot current is compensated using the internal resistance of the cell, which grows in the cold (temperature from the BME280). The result is smoothed and converted to the state of charge with an 18650 OCV table.
@@ -64,48 +87,61 @@ A longer interval is used at once, a shorter one only with a 30 mV margin, so th
 While the solar panel is charging, the measured voltage is above the open-circuit voltage, so the state of charge reads higher in sunlight and settles after dark.
 
 ## Fast WiFi connect
-To save battery, the device keeps the access point (BSSID and channel) and its DHCP lease in RTC memory during deep sleep. A normal wake-up connects without a scan and without DHCP, and is online about 1.5 s after boot instead of 4.2 s. The median awake time is 4.6 s per wake-up (measured on one device).
+To save battery, the device keeps the access point (BSSID and channel) and its DHCP lease in RTC memory during deep sleep. A normal wake-up connects without a scan and without DHCP, and is online about 1.5 s after boot instead of 4.2 s. The median awake time of 1.3.0 was 4.6 s per wake-up (measured on one device); 2.0.0 drops a fixed wait of 2 s and is not measured yet.
 
 - The leased address is reused only until its renewal time, and for 4 hours at most. Then the device scans and runs DHCP again.
 - If the fast connect fails, the same wake-up falls back to a normal connect with a scan and DHCP.
 
 ## Home Assistant
-The device announces itself via [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery), no YAML is needed.
-A single retained device-based discovery message is published to `homeassistant/device/pool_monitor/config`
-on a cold boot, when its content changes and periodically, in case the broker lost it. Being retained, it reaches Home Assistant after any restart, so the sleeping device doesn't need to listen to `homeassistant/status`.
-The payload is defined in `lib/ha_discovery/ha_discovery.h`.
+The device announces itself via [MQTT discovery](https://www.home-assistant.io/integrations/mqtt/#mqtt-discovery), no YAML is needed. Home Assistant 2026.12.2 or later.
 
-| Entity | State topic | Unit |
+| Entity | Entity id | Key | Unit |
+|---|---|---|---|
+| Upper water temperature | `sensor.pool_monitor_upper_water_temperature` | `upper_water_temperature` | °C |
+| Bottom water temperature | `sensor.pool_monitor_bottom_water_temperature` | `bottom_water_temperature` | °C |
+| Air temperature | `sensor.pool_monitor_air_temperature` | `air_temperature` | °C |
+| Air humidity | `sensor.pool_monitor_air_humidity` | `air_humidity` | % |
+| Air pressure | `sensor.pool_monitor_air_pressure` | `air_pressure` | hPa |
+| Battery | `sensor.pool_monitor_battery_soc` | `battery` | % |
+| Battery voltage (under load) | `sensor.pool_monitor_battery_voltage` | `battery_voltage` | mV |
+| Battery rest voltage | `sensor.pool_monitor_battery_voltage_rest` | `battery_voltage_rest` | mV |
+| Sleep interval (the coming one) | `sensor.pool_monitor_sleep_interval` | `sleep_interval` | s |
+| Signal strength (disabled by default) | `sensor.pool_monitor_wi_fi_signal` | `rssi` | dBm |
+| Awake time (of the previous wake) | `sensor.pool_thermometer_awake_ms` | `awake_ms` | ms |
+| Restart reason | `sensor.pool_thermometer_restart_reason` | `restart_reason` |  |
+| Sensor status | `sensor.pool_thermometer_sensor_status` | `sensor_status` |  |
+| Light | `switch.pool_monitor_light` | `light`, not in the document |  |
+| Sleep mode | `switch.pool_monitor_sleep_mode` | `sleep_mode`, not in the document |  |
+
+| Topic | Retained | Payload |
 |---|---|---|
-| Upper Water Temperature | `pool-thermometer/ds18b20/upper-water-temp` | °C |
-| Bottom Water Temperature | `pool-thermometer/ds18b20/bottom-water-temp` | °C |
-| Air Temperature | `pool-thermometer/bme280/temp` | °C |
-| Air Humidity | `pool-thermometer/bme280/hum` | % |
-| Air Pressure | `pool-thermometer/bme280/press` | hPa |
-| Battery SoC | `pool-thermometer/soc` | % |
-| Battery Voltage (under load) | `pool-thermometer/vcc` | mV |
-| Battery Rest Voltage | `pool-thermometer/vcc_rest` | mV |
-| Wi-Fi Signal | `pool-thermometer/rssi` | dBm |
-| Sleep Interval | `pool-thermometer/sleep_time` | s |
-| Light (switch) | `pool-thermometer/state/light`, command `pool-thermometer/set/light` | `1` / `0` |
-| Sleep Mode (switch) | `pool-thermometer/state/sleep`, command `pool-thermometer/set/sleep` | `1` / `0` |
+| `homeassistant/device/pool_thermometer/config` | yes | discovery: after a power-on, a change, and once a day |
+| `pool-thermometer/state` | no | one JSON document per wake-up |
+| `pool-thermometer/light/set`, `pool-thermometer/sleep_mode/set` | yes | commands, `ON` / `OFF` |
+| `pool-thermometer/light/state`, `pool-thermometer/sleep_mode/state` | yes | states, `ON` / `OFF`, sent when they change |
+| `pool-thermometer/sync/set` | no | the device to itself: when it comes back, all retained commands have arrived |
 
-The bottom probe is published raw, its calibration offset is applied by a value template in the discovery config.
+```json
+{"rssi":-75,"restart_reason":"deep_sleep","awake_ms":2710,"upper_water_temperature":12.34,"bottom_water_temperature":12.01,"air_temperature":10.50,"air_humidity":88.12,"air_pressure":1013.25,"battery":55,"battery_voltage":3820,"battery_voltage_rest":3850,"sleep_interval":600,"sensor_status":"ok"}
+```
 
-Commands are published by Home Assistant **retained**, because the device is asleep most of the time: it reads them right after every wake-up and confirms them in the retained `state/*` topics.
+- Commands are retained, because the device is asleep most of the time: it reads them right after every wake-up.
+- There is no availability topic. The sensors become unavailable 31 minutes (three of the longest sleeps) after the last message. The two switches keep showing their last state.
+- After a restart of Home Assistant the sensors are unavailable until the next wake-up.
 
-Availability: `pool-thermometer/availability` (`online` / `offline`, retained, `offline` is the MQTT Last Will).
-The device disconnects cleanly before deep sleep, so it stays `online` while sleeping and `offline` appears only on a real fault.
-A device that stopped reporting (e.g. a dead battery) is detected by `expire_after` on every sensor: they become unavailable after 3 of the longest sleep intervals (~30 min) without data. The two switches keep showing their last state.
+## Hardware checklist before a release
+1. `restart_reason`: `software` after OTA, `deep_sleep` on normal wake-ups, `power_on` after a power cycle.
+2. Retained under `pool-thermometer/`: only the two commands and the two states. One document per wake-up.
+3. Both switches work; `1`, `on` and an empty payload are refused; a retained command that changes nothing causes no message.
+4. Power cycle: OTA is reachable for 60 s, the first sleep is 60 s.
+5. OTA with the same version and with the next one; a wrong password is refused; no answer during the normal cycle.
+6. Awake time and success rate over at least 50 wake-ups are not worse than those of the previous release (debug build, see CLAUDE.md).
+7. A power cycle with the broker switched off: the window opens as well.
+8. One probe unplugged: its value is unknown, `sensor_status` names it, the others stay.
+9. 24 hours without unexplained `unavailable`.
 
 ## Dependencies
-All dependencies will be automatically installed by PlatformIO. The firmware versions are pinned in `platformio.ini`:
-- Platform espressif8266@4.2.1
-- PubSubClient@2.8
-- OneWire@2.3.7
-- DallasTemperature@3.11.0
-- Adafruit BME280 Library@2.2.2
-- ArduinoJson@^7 (unit tests only)
+Installed by PlatformIO, pinned in `platformio.ini`: espressif8266 4.2.1, ha-device-kit 1.0.0, PubSubClient3 3.3.2, OneWire 2.3.7, DallasTemperature 3.11.0, Adafruit BME280 Library 2.2.2, Adafruit BusIO 1.17.4, Adafruit Unified Sensor 1.2.0.
 
 ## Copyright
 Copyright (c) 2021 Sen Morgan. Licensed under the MIT license, see LICENSE.md
