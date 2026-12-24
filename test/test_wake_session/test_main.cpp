@@ -91,7 +91,7 @@ void test_fallback_2_s_when_echo_is_lost()
     lose_echo(w);
     w.broker.setRetained("pool-thermometer/sleep_mode/set", "ON");
     TEST_ASSERT_TRUE(w.wake());
-    WITHIN(3570u, 3620u, w.hal.sleepAtMs);
+    WITHIN(3630u, 3680u, w.hal.sleepAtMs);
     TEST_ASSERT_EQUAL_HEX16(0xFFFF, w.data().sentinel_ms);
     // A denied echo is not a failed wake: the document was delivered
     TEST_ASSERT_EQUAL_UINT8(0, w.data().fail_streak);
@@ -100,6 +100,68 @@ void test_fallback_2_s_when_echo_is_lost()
     w.boot();
     w.run(500);
     TEST_ASSERT_TRUE(w.cycle().control().light_on);
+}
+
+// Nothing is read before setup() ends: a slow discovery must not eat the time for the commands
+void test_slow_discovery_does_not_lose_the_commands()
+{
+    World w;
+    prepare(w);
+    w.broker.setRetained("pool-thermometer/light/set", "OFF");
+    w.broker.setRetained("pool-thermometer/sleep_mode/set", "OFF");
+    w.payload.replace(w.payload.find("xxx"), 3, "new");
+    for (uint32_t ms : {100, 150, 300}) // per 128 bytes of the discovery
+    {
+        w.payload.replace(w.payload.find("xxx"), 3, std::to_string(ms));
+        w.writeBlocksMs = ms;
+        w.boot();
+        TEST_ASSERT_FALSE(w.run(8000));
+        TEST_ASSERT_EQUAL_STRING("OFF", w.retained("pool-thermometer/sleep_mode/state").c_str());
+        w.writeBlocksMs = 0;
+        w.send("pool-thermometer/sleep_mode/set", "ON");
+        TEST_ASSERT_TRUE(w.run());
+        w.broker.setRetained("pool-thermometer/sleep_mode/set", "OFF");
+    }
+}
+
+void test_waiting_data_is_read_after_the_fallback()
+{
+    World w;
+    prepare(w);
+    lose_echo(w);
+    for (int i = 0; i < 8; i++)
+        w.broker.setRetained("pool-thermometer/a" + std::to_string(i) + "/set", "x");
+    w.broker.setRetained("pool-thermometer/sleep_mode/set", "OFF");
+    w.loopBlocksMs = 300; // the command is read 3 s after the first packet
+    w.boot();
+    TEST_ASSERT_FALSE(w.run(6000));
+    TEST_ASSERT_FALSE(w.cycle().control().sleep_enabled);
+}
+
+void test_flooding_broker_cannot_keep_the_board_awake()
+{
+    for (uint32_t ms : {0, 300})
+    {
+        World w;
+        prepare(w);
+        w.flood = true;
+        w.loopBlocksMs = ms;
+        TEST_ASSERT_TRUE(w.wake());
+        WITHIN(6600u, 7000u, w.hal.sleepAtMs); // 5 s after the first look at the socket
+    }
+}
+
+// A broker that sends single bytes blocks inside the client: the watchdog of the start still runs
+void test_half_dead_broker_ends_at_the_watchdog()
+{
+    World w;
+    prepare(w);
+    w.flood = true;
+    w.loopBlocksMs = 40000;
+    w.boot();
+    TEST_ASSERT_TRUE(w.hal.watchdogArmed);
+    TEST_ASSERT_EQUAL_UINT32(SETUP_TIMEOUT_MS, w.hal.watchdogAt);
+    TEST_ASSERT_TRUE(w.run());
 }
 
 void test_stale_retained_sentinel_is_ignored()
@@ -119,7 +181,7 @@ void test_stale_retained_sentinel_is_ignored()
     lose_echo(v);
     v.broker.setRetained(SYNC, "deadbeef");
     TEST_ASSERT_TRUE(v.wake());
-    WITHIN(3570u, 3620u, v.hal.sleepAtMs);
+    WITHIN(3630u, 3680u, v.hal.sleepAtMs);
 }
 
 void test_no_retained_commands_uses_defaults()
@@ -393,6 +455,10 @@ int main()
     RUN_TEST(test_cold_boot_has_no_awake_time);
     RUN_TEST(test_sleeps_on_the_echo_not_after_2_s);
     RUN_TEST(test_fallback_2_s_when_echo_is_lost);
+    RUN_TEST(test_slow_discovery_does_not_lose_the_commands);
+    RUN_TEST(test_waiting_data_is_read_after_the_fallback);
+    RUN_TEST(test_flooding_broker_cannot_keep_the_board_awake);
+    RUN_TEST(test_half_dead_broker_ends_at_the_watchdog);
     RUN_TEST(test_stale_retained_sentinel_is_ignored);
     RUN_TEST(test_no_retained_commands_uses_defaults);
     RUN_TEST(test_old_command_topics_are_ignored);

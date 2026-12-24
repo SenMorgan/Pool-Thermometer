@@ -34,8 +34,10 @@
 #define MIN_SLEEP_TIME_S          60
 // Longest deep sleep interval in seconds (last of SLEEP_TIERS_S below)
 #define MAX_SLEEP_TIME_S          600
-// Longest wait for the echo of our own message, which ends the wait for the retained commands
+// Longest wait for the echo of our own message, which ends the wait for the retained commands.
+// Counted from the first look at the socket. While data is still waiting there: the second value
 #define COMMAND_WAIT_FALLBACK_MS  2000
+#define COMMAND_READ_LIMIT_MS     5000
 // Wait after the light went off while the board was held awake
 #define LIGHT_OFF_LINGER_MS       2000
 // Broker timeouts: TCP connect and writes, and the answer to CONNECT

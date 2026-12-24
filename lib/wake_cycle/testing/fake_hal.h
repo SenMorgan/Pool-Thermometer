@@ -163,13 +163,89 @@ namespace pool
             uint32_t joinAt_ = 0;
         };
 
+        struct WakeSocket : hakit::testing::FakeSocket
+        {
+            std::function<int()> unread;
+            int available() { return unread ? unread() : 0; }
+        };
+
+        /**
+         * @brief The kit's client, plus what the real one does while reading: one packet per
+         * loop(), the first one is the SUBACK, and the socket tells whether more is waiting
+         */
+        class WakeClient : public hakit::testing::FakePubSubClient
+        {
+        public:
+            WakeClient(hakit::testing::FakeBroker &broker, hakit::testing::FakeClock &clock, WakeSocket &sock)
+                : FakePubSubClient(broker, clock, sock), broker_(broker), clock_(clock)
+            {
+                sock.unread = [this]() { return connected() && (flood || subacks_ > 0 || fetch()) ? 1 : 0; };
+            }
+
+            uint32_t loopBlocksMs = 0; // reading one packet takes so long
+            bool flood = false;        // the broker never stops sending foreign messages
+
+            void setCallback(std::function<void(char *, uint8_t *, size_t)> callback) { callback_ = callback; }
+
+            bool connect(const char *id, const char *user, const char *pass)
+            {
+                subacks_ = 0;
+                queue_.clear();
+                return FakePubSubClient::connect(id, user, pass);
+            }
+
+            bool subscribe(const char *topic)
+            {
+                const bool ok = FakePubSubClient::subscribe(topic);
+                subacks_ += ok;
+                return ok;
+            }
+
+            bool loop()
+            {
+                if (linkDown || !connected())
+                    return FakePubSubClient::loop();
+                if (!flood && subacks_ == 0 && !fetch())
+                    return true;
+                clock_.advance(loopBlocksMs);
+                hakit::testing::Message m{"pool-thermometer/foreign/set", "x", false};
+                if (subacks_ > 0)
+                {
+                    subacks_--;
+                    return true;
+                }
+                if (!flood)
+                {
+                    m = queue_.front();
+                    queue_.erase(queue_.begin());
+                }
+                callback_(&m.topic[0], reinterpret_cast<uint8_t *>(&m.payload[0]), m.payload.size());
+                return true;
+            }
+
+        private:
+            bool fetch()
+            {
+                hakit::testing::Message m;
+                while (broker_.pollDelivery(session(), m))
+                    queue_.push_back(m);
+                return !queue_.empty();
+            }
+
+            hakit::testing::FakeBroker &broker_;
+            hakit::testing::FakeClock &clock_;
+            std::function<void(char *, uint8_t *, size_t)> callback_;
+            std::vector<hakit::testing::Message> queue_;
+            int subacks_ = 0;
+        };
+
         /**
          * @brief RTC memory, broker and board survive between the wakes, everything else is new
          */
         struct World
         {
-            using Client = hakit::testing::FakePubSubClient;
-            using Socket = hakit::testing::FakeSocket;
+            using Client = WakeClient;
+            using Socket = WakeSocket;
             using Cycle = WakeCycle<Client, Socket>;
 
             hakit::testing::FakeClock clock;
@@ -184,6 +260,9 @@ namespace pool
 
             // Applied to the client of every new wake
             uint32_t connectBlocksMs = 30;
+            uint32_t writeBlocksMs = 0;
+            uint32_t loopBlocksMs = 0;
+            bool flood = false;
             int failWriteAfterBytes = -1;
             int failPublishes = 0;
             int failSubscribes = 0;
@@ -227,6 +306,9 @@ namespace pool
                 settings.discovery_length = payload.size();
                 s.reset(new Session(*this));
                 s->mqtt.connectBlocksMs = connectBlocksMs;
+                s->mqtt.writeBlocksMs = writeBlocksMs;
+                s->mqtt.loopBlocksMs = loopBlocksMs;
+                s->mqtt.flood = flood;
                 s->mqtt.failWriteAfterBytes = failWriteAfterBytes;
                 s->mqtt.failPublishes = failPublishes;
                 s->mqtt.failSubscribes = failSubscribes;

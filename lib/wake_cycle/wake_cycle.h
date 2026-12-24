@@ -114,6 +114,12 @@ namespace pool
                 return;
             }
 
+            // Nothing is read before this point: the wait for the commands starts here
+            if (!reading_)
+            {
+                reading_ = true;
+                reading_from_ = hal_.now();
+            }
             const bool up = mqtt_.loop();
             handleMessages();
             if (asleep_)
@@ -605,8 +611,14 @@ namespace pool
             {
                 if (!up)
                     failedWake(); // nothing more will arrive
-                else if (now - sentinel_sent_ < COMMAND_WAIT_FALLBACK_MS)
-                    return;
+                else
+                {
+                    // One packet is read per loop(): don't sleep with commands left in the socket,
+                    // but a broker that never stops sending can't keep the board awake
+                    const uint32_t waited = now - reading_from_;
+                    if (waited < COMMAND_WAIT_FALLBACK_MS || (waited < COMMAND_READ_LIMIT_MS && sock_.available() > 0))
+                        return;
+                }
             }
             if (!holding())
                 goSleep();
@@ -768,12 +780,12 @@ namespace pool
         int vcc_mv_ = 0;      // under load (WiFi on)
         int vcc_rest_mv_ = 0; // before WiFi starts
         uint32_t conversion_started_ = 0, discovery_sent_ = 0, sentinel_sent_ = 0, last_publish_ = 0;
-        uint32_t linger_from_ = 0, lost_at_ = 0, wifi_ready_ms_ = 0;
+        uint32_t reading_from_ = 0, linger_from_ = 0, lost_at_ = 0, wifi_ready_ms_ = 0;
         uint16_t previous_sentinel_ms_ = 0;
         bool anomaly_ = false;   // a crash, or a wake with an unreadable RTC memory
         bool cached_ip_ = false; // the IP address comes from RTC memory, DHCP is off
         bool conversion_fresh_ = false, settle_ = false, min_once_ = false, failed_ = false;
-        bool sentinel_seen_ = false, held_ = false, lingering_ = false, link_was_up_ = false;
+        bool reading_ = false, sentinel_seen_ = false, held_ = false, lingering_ = false, link_was_up_ = false;
         bool holding_ = false, ota_begun_ = false, stable_ = false;
     };
 
