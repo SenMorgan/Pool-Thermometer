@@ -70,24 +70,24 @@ The payload is defined in `lib/ha_discovery/ha_discovery.h`.
 
 | Entity | State topic | Unit |
 |---|---|---|
-| Upper Water Temperature | `/pool-thermometer/ds18b20/upper-water-temp` | °C |
-| Bottom Water Temperature | `/pool-thermometer/ds18b20/bottom-water-temp` | °C |
-| Air Temperature | `/pool-thermometer/bme280/temp` | °C |
-| Air Humidity | `/pool-thermometer/bme280/hum` | % |
-| Air Pressure | `/pool-thermometer/bme280/press` | hPa |
-| Battery SoC | `/pool-thermometer/soc` | % |
-| Battery Voltage (under load) | `/pool-thermometer/vcc` | mV |
-| Battery Rest Voltage | `/pool-thermometer/vcc_rest` | mV |
-| Wi-Fi Signal | `/pool-thermometer/rssi` | dBm |
-| Sleep Interval | `/pool-thermometer/sleep_time` | s |
-| Light (switch) | `/pool-thermometer/state/light`, command `/pool-thermometer/set/light` | `1` / `0` |
-| Sleep Mode (switch) | `/pool-thermometer/state/sleep`, command `/pool-thermometer/set/sleep` | `1` / `0` |
+| Upper Water Temperature | `pool-thermometer/ds18b20/upper-water-temp` | °C |
+| Bottom Water Temperature | `pool-thermometer/ds18b20/bottom-water-temp` | °C |
+| Air Temperature | `pool-thermometer/bme280/temp` | °C |
+| Air Humidity | `pool-thermometer/bme280/hum` | % |
+| Air Pressure | `pool-thermometer/bme280/press` | hPa |
+| Battery SoC | `pool-thermometer/soc` | % |
+| Battery Voltage (under load) | `pool-thermometer/vcc` | mV |
+| Battery Rest Voltage | `pool-thermometer/vcc_rest` | mV |
+| Wi-Fi Signal | `pool-thermometer/rssi` | dBm |
+| Sleep Interval | `pool-thermometer/sleep_time` | s |
+| Light (switch) | `pool-thermometer/state/light`, command `pool-thermometer/set/light` | `1` / `0` |
+| Sleep Mode (switch) | `pool-thermometer/state/sleep`, command `pool-thermometer/set/sleep` | `1` / `0` |
 
 The bottom probe is published raw, its calibration offset is applied by a value template in the discovery config.
 
 Commands are published by Home Assistant **retained**, because the device is asleep most of the time: it reads them right after every wake-up and confirms them in the retained `state/*` topics.
 
-Availability: `/pool-thermometer/availability` (`online` / `offline`, retained, `offline` is the MQTT Last Will).
+Availability: `pool-thermometer/availability` (`online` / `offline`, retained, `offline` is the MQTT Last Will).
 The device disconnects cleanly before deep sleep, so it stays `online` while sleeping and `offline` appears only on a real fault.
 A device that stopped reporting (e.g. a dead battery) is detected by `expire_after` on every sensor: they become unavailable after 3 of the longest sleep intervals (~30 min) without data. The two switches keep showing their last state.
 

@@ -16,7 +16,7 @@
 #define FIRMWARE_VERSION "1.3.0"
 
 // MQTT definitions
-#define DEFAULT_TOPIC             "/pool-thermometer/"
+#define DEFAULT_TOPIC             "pool-thermometer/"
 // Only the commands, so the device doesn't receive its own publications back
 #define MQTT_SUBSCRIBE_TOPIC       DEFAULT_TOPIC "set/#"
 // Availability: retained "online" after every connect, retained "offline" as the LWT.
