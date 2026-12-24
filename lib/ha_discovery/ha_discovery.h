@@ -22,7 +22,7 @@ static_assert(HAKIT_EXPIRE_AFTER_S == 3 * MAX_SLEEP_TIME_S + 60,
 
 // HA_BEGIN adds rssi, restart_reason and awake_ms. sleep_interval has no state class: it never had one
 HAKIT_DISCOVERY(kDiscoveryPayload,
-    HA_BEGIN("Pool Monitor", "SenMorgan (DIY)", "Pool Monitor (2x DS18B20 + BME280)", "ESP-01")
+    HA_BEGIN("Pool Monitor", "SenMorgan (DIY)", "ESP-01 + 2x DS18B20 + BME280", "rev1")
     HA_SENSOR(upper_water_temperature,  HA_NAME("Upper water temperature")  HA_MEASUREMENT("temperature", "°C", 1))
     HA_SENSOR(bottom_water_temperature, HA_NAME("Bottom water temperature") HA_MEASUREMENT("temperature", "°C", 1))
     HA_SENSOR(air_temperature,          HA_NAME("Air temperature")          HA_MEASUREMENT("temperature", "°C", 1))

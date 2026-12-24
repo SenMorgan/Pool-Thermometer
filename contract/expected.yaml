@@ -5,7 +5,7 @@ device_class: B
 slug: pool-thermometer
 device_id: pool_thermometer
 expire_after: 1860
-device: {name: Pool Monitor, manufacturer: SenMorgan (DIY), model: "Pool Monitor (2x DS18B20 + BME280)"}
+device: {name: Pool Monitor, manufacturer: SenMorgan (DIY), model: "ESP-01 + 2x DS18B20 + BME280"}
 migrated_object_ids:
   upper_water_temperature: pool_monitor_upper_water_temperature
   bottom_water_temperature: pool_monitor_bottom_water_temperature
