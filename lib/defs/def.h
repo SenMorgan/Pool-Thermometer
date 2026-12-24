@@ -78,12 +78,42 @@
 #define DISCOVERY_REFRESH_WAKES   50
 // Wait for the retained commands from the broker before going to sleep
 #define SLEEP_AFTER_MS            2000
+// Longest wait for the echo of our own message, which ends the wait for the retained commands
+#define COMMAND_WAIT_FALLBACK_MS  2000
+// Wait after the light went off while the board was held awake
+#define LIGHT_OFF_LINGER_MS       2000
+// Broker timeouts: TCP connect and writes, and the answer to CONNECT
+#define TCP_TIMEOUT_MS            2000
+#define MQTT_TIMEOUT_S            3
+// Home Assistant needs this long to subscribe to the state topic of a device it just discovered
+#define DISCOVERY_SETTLE_MS       1000
+// Republish discovery once a day, in case the broker lost it or the device was deleted in HA
+#define DISCOVERY_REFRESH_S       86400
+// OTA stays open until this time after a power-on or an update: the way back into a board that
+// doesn't obey commands. Never on an ordinary wake. 0 disables it
+#define RESCUE_WINDOW_MS          60000
+// The same window when WiFi works but the broker doesn't (e.g. a wrong password in a new
+// firmware): on this consecutive failed wake, then every so many further ones (~6 h at 600 s)
+#define BROKERLESS_WINDOW_FIRST   8
+#define BROKERLESS_WINDOW_EVERY   36
+// Boots in a row that didn't end in deep sleep before only OTA is started (crash loop), and
+// how often such a boot opens the OTA window: every Nth, the others sleep at once
+#define CRASH_BOOT_LIMIT          3
+#define SAFE_WINDOW_EVERY         6
+// Awake this long without a crash: the firmware is considered healthy
+#define STABLE_AWAKE_MS           60000
+// Starting the sensors takes ~0.2 s. A BME280 that hangs is then skipped for some wakes
+#define SENSOR_TIMEOUT_MS         5000
+#define AIR_SKIP_WAKES            10
+// An OTA upload that stalls (the PC disappeared) must not keep the board awake
+#define OTA_TIMEOUT_MS            180000
 // Time to wait before going to sleep if the connection is lost to the broker
 #define SLEEP_AFTER_DISCONNECT_MS 120000
 // Interval between sensor readings and publish in non-sleep mode, seconds
 #define PUBLISH_INTERVAL_S        10
-// Interval between MQTT reconnect attempts while awake
+// Pause between MQTT reconnect attempts while awake: doubles from the first to the second value
 #define MQTT_RECONNECT_INTERVAL_MS 5000
+#define MQTT_RECONNECT_MAX_MS      60000
 // WiFi: connect to the access point of the previous wake without a scan and with the same
 // IP address (saves ~3 s), then fall back to a scan and DHCP; sleep if both time out
 // Joins ~1.5 s after boot; a lost authentication frame is retried after 1 s, leave time for two

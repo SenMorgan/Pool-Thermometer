@@ -64,7 +64,7 @@ static pool::ControlState control;
 static uint32_t time_stamp_sleep, time_stamp_publish, time_stamp_reconnect, disconnected_time_stamp;
 
 // RTC memory content, read once in setup()
-static RtcData rtc_data;
+static RtcDataLegacy rtc_data;
 static bool rtc_data_valid; // true only after a deep-sleep wake with a matching magic
 
 // Forward declarations
