@@ -78,7 +78,31 @@ namespace pool
     uint32_t sleep_tier_seconds(uint8_t tier);
 
     /**
-     * @brief Commands received on the retained set/light and set/sleep topics
+     * @brief Sleep after fail_streak consecutive wakes without a delivered state document.
+     * The first failure doesn't lengthen the sleep (3-4 % of the wakes are lost in normal
+     * operation), every further one doubles it, up to max_s.
+     */
+    uint32_t sleep_with_backoff(uint32_t base_s, uint8_t fail_streak, uint32_t max_s);
+
+    /**
+     * @brief The coming deep sleep in seconds, always MIN_SLEEP_TIME_S .. MAX_SLEEP_TIME_S
+     *
+     * @param min_once sleep only MIN_SLEEP_TIME_S, whatever the battery tier
+     */
+    uint32_t next_sleep_seconds(uint8_t tier, uint8_t fail_streak, bool min_once);
+
+    /**
+     * @brief Age of something at the next wake, saturating
+     */
+    uint32_t age_after_sleep(uint32_t age_s, uint32_t awake_ms, uint32_t sleep_s);
+
+    /**
+     * @brief DS18B20 ROM address from its 64-bit setting, most significant byte first
+     */
+    void rom_from_u64(uint64_t rom, uint8_t out[8]);
+
+    /**
+     * @brief Commands received on the retained light/set and sleep_mode/set topics
      */
     enum class Command : uint8_t
     {
@@ -122,6 +146,11 @@ namespace pool
      * the matching retained command, or it undoes the cutoff on the next wake.
      */
     ControlActions apply_low_battery(ControlState &s);
+
+    /**
+     * @brief The state as last sent to the broker: bit 0 light on, bit 1 sleep enabled
+     */
+    uint8_t control_bits(const ControlState &s);
 
     /**
      * @brief Parse a command payload: only exactly "1" or "0" is accepted

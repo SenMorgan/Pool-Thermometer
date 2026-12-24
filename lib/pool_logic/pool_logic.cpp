@@ -103,6 +103,8 @@ namespace pool
                   "SLEEP_TIER_MIN_MV needs one threshold less than SLEEP_TIERS_S");
     static_assert(TIER_SECONDS[TIER_COUNT - 1] == MAX_SLEEP_TIME_S,
                   "MAX_SLEEP_TIME_S must be the last of SLEEP_TIERS_S");
+    static_assert(TIER_SECONDS[0] == MIN_SLEEP_TIME_S && MIN_SLEEP_TIME_S > 0,
+                  "MIN_SLEEP_TIME_S must be the first of SLEEP_TIERS_S; a deep sleep of 0 s never ends");
 
     uint8_t sleep_tier_for_mv(int ocv_mv)
     {
@@ -125,6 +127,33 @@ namespace pool
     uint32_t sleep_tier_seconds(uint8_t tier)
     {
         return TIER_SECONDS[tier < TIER_COUNT ? tier : TIER_COUNT - 1];
+    }
+
+    uint32_t sleep_with_backoff(uint32_t base_s, uint8_t fail_streak, uint32_t max_s)
+    {
+        uint32_t s = base_s;
+        for (uint8_t n = 1; n < fail_streak && s < max_s; n++)
+            s = s > max_s / 2 ? max_s : s * 2;
+        return s;
+    }
+
+    uint32_t next_sleep_seconds(uint8_t tier, uint8_t fail_streak, bool min_once)
+    {
+        if (min_once)
+            return MIN_SLEEP_TIME_S;
+        return sleep_with_backoff(sleep_tier_seconds(tier), fail_streak, MAX_SLEEP_TIME_S);
+    }
+
+    uint32_t age_after_sleep(uint32_t age_s, uint32_t awake_ms, uint32_t sleep_s)
+    {
+        const uint32_t passed = awake_ms / 1000 + 1 + sleep_s;
+        return age_s > UINT32_MAX - passed ? UINT32_MAX : age_s + passed;
+    }
+
+    void rom_from_u64(uint64_t rom, uint8_t out[8])
+    {
+        for (uint8_t i = 0; i < 8; i++)
+            out[i] = (uint8_t)(rom >> (56 - 8 * i));
     }
 
     ControlActions apply_command(ControlState &s, Command c)
@@ -200,6 +229,11 @@ namespace pool
         a.go_sleep = !s.sleep_enabled;
         s = ControlState(); // light off, sleep on
         return a;
+    }
+
+    uint8_t control_bits(const ControlState &s)
+    {
+        return (s.light_on ? 1 : 0) | (s.sleep_enabled ? 2 : 0);
     }
 
     bool parse_on_off(const uint8_t *payload, unsigned int len, bool &on)

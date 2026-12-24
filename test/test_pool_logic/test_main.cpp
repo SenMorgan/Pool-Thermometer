@@ -453,6 +453,81 @@ void test_lease_left_stops_at_zero()
     TEST_ASSERT_EQUAL_UINT32(0, pool::lease_left_after_sleep(100, 8000, 300));
 }
 
+// ---------------------------------------------------------------- failure backoff and bookkeeping
+
+void test_backoff_first_failure_does_not_lengthen()
+{
+    TEST_ASSERT_EQUAL_UINT32(60, pool::sleep_with_backoff(60, 0, 600));
+    TEST_ASSERT_EQUAL_UINT32(60, pool::sleep_with_backoff(60, 1, 600));
+}
+
+void test_backoff_sequence()
+{
+    const uint32_t expected[] = {60, 120, 240, 480, 600, 600};
+    for (uint8_t streak = 1; streak <= 6; streak++)
+        TEST_ASSERT_EQUAL_UINT32(expected[streak - 1], pool::sleep_with_backoff(60, streak, 600));
+}
+
+void test_backoff_saturates_without_overflow()
+{
+    TEST_ASSERT_EQUAL_UINT32(600, pool::sleep_with_backoff(60, 255, 600));
+    TEST_ASSERT_EQUAL_UINT32(600, pool::sleep_with_backoff(600, 255, 600));
+}
+
+void test_backoff_from_other_tiers()
+{
+    TEST_ASSERT_EQUAL_UINT32(240, pool::sleep_with_backoff(120, 2, 600));
+    TEST_ASSERT_EQUAL_UINT32(600, pool::sleep_with_backoff(300, 2, 600));
+    TEST_ASSERT_EQUAL_UINT32(600, pool::sleep_with_backoff(300, 3, 600));
+    TEST_ASSERT_EQUAL_UINT32(600, pool::sleep_with_backoff(600, 2, 600));
+}
+
+void test_next_sleep_min_once_wins()
+{
+    TEST_ASSERT_EQUAL_UINT32(60, pool::next_sleep_seconds(3, 0, true));
+    TEST_ASSERT_EQUAL_UINT32(60, pool::next_sleep_seconds(3, 4, true));
+}
+
+void test_next_sleep_uses_tier_then_backoff()
+{
+    TEST_ASSERT_EQUAL_UINT32(60, pool::next_sleep_seconds(0, 0, false));
+    TEST_ASSERT_EQUAL_UINT32(600, pool::next_sleep_seconds(3, 0, false));
+    TEST_ASSERT_EQUAL_UINT32(240, pool::next_sleep_seconds(0, 3, false));
+}
+
+// ESP.deepSleep(0) sleeps forever, and a sleep above 600 s breaks exp_aft
+void test_next_sleep_is_always_bounded()
+{
+    for (int tier = 0; tier < 256; tier++)
+        for (int streak = 0; streak < 256; streak++)
+        {
+            const uint32_t s = pool::next_sleep_seconds((uint8_t)tier, (uint8_t)streak, false);
+            TEST_ASSERT_TRUE(s >= 60 && s <= 600);
+        }
+}
+
+void test_age_after_sleep()
+{
+    TEST_ASSERT_EQUAL_UINT32(603, pool::age_after_sleep(0, 2710, 600));
+    TEST_ASSERT_EQUAL_UINT32(4294967295UL, pool::age_after_sleep(4294967000UL, 5000, 600));
+}
+
+void test_rom_from_u64()
+{
+    const uint8_t expected[8] = {0x28, 0xFF, 0x00, 0x00, 0x00, 0x0A, 0x1B, 0x2C};
+    uint8_t rom[8];
+    pool::rom_from_u64(0x28FF0000000A1B2CULL, rom);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, rom, 8);
+}
+
+void test_control_bits()
+{
+    pool::ControlState s;
+    TEST_ASSERT_EQUAL_HEX8(0x02, pool::control_bits(s));
+    pool::apply_command(s, Command::LightOn);
+    TEST_ASSERT_EQUAL_HEX8(0x01, pool::control_bits(s));
+}
+
 int main()
 {
     UNITY_BEGIN();
@@ -520,5 +595,15 @@ int main()
     RUN_TEST(test_wifi_cache_rejects_used_up_lease);
     RUN_TEST(test_lease_left_counts_awake_and_sleep);
     RUN_TEST(test_lease_left_stops_at_zero);
+    RUN_TEST(test_backoff_first_failure_does_not_lengthen);
+    RUN_TEST(test_backoff_sequence);
+    RUN_TEST(test_backoff_saturates_without_overflow);
+    RUN_TEST(test_backoff_from_other_tiers);
+    RUN_TEST(test_next_sleep_min_once_wins);
+    RUN_TEST(test_next_sleep_uses_tier_then_backoff);
+    RUN_TEST(test_next_sleep_is_always_bounded);
+    RUN_TEST(test_age_after_sleep);
+    RUN_TEST(test_rom_from_u64);
+    RUN_TEST(test_control_bits);
     return UNITY_END();
 }

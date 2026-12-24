@@ -12,6 +12,24 @@
 
 // Macros only: this header is also included by the native host tests
 
+// Identity (ha-device-kit). A second unit overrides the first two in platformio_override.ini
+#ifndef HAKIT_SLUG
+#define HAKIT_SLUG      "pool-thermometer" // topic root, host name, MQTT client id and login
+#define HAKIT_DEVICE_ID "pool_thermometer"
+#endif
+#define HAKIT_DEVICE_CLASS   'B' // battery
+#define HAKIT_FW_VERSION     "2.0.0"
+#define HAKIT_REPO_URL       "https://github.com/SenMorgan/Pool-Thermometer"
+// Sensors in HA expire after 3 x the longest sleep + 60 s. A bare integer: it is stringified
+// into the discovery JSON
+#define HAKIT_EXPIRE_AFTER_S 1860
+
+// Options of the sensor_status entity, see pool::sensor_status()
+#define POOL_SENSOR_STATUS_OPS "\"ok\",\"upper_water_failed\",\"bottom_water_failed\",\"air_failed\",\"multiple_failed\""
+// Size of the JSON state document, and of the MQTT buffer that sends it in one socket write
+#define STATE_JSON_BYTES  400
+#define MQTT_BUFFER_BYTES 512
+
 // Firmware version, reported to Home Assistant via MQTT discovery
 #define FIRMWARE_VERSION "1.3.0"
 
@@ -45,6 +63,8 @@
 #define MQTT_CMD_ON               "1"
 #define MQTT_CMD_OFF              "0"
 
+// Shortest deep sleep interval in seconds (first of SLEEP_TIERS_S below)
+#define MIN_SLEEP_TIME_S          60
 // Longest deep sleep interval in seconds (last of SLEEP_TIERS_S below)
 #define MAX_SLEEP_TIME_S          600
 // Typical awake time per cycle in seconds (rounded up, see the debug awake time build)
