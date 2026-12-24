@@ -76,16 +76,8 @@
 #define DS18B20_CONVERSION_MS     750
 // setup() must finish within this time, otherwise the board is forced to sleep
 #define SETUP_TIMEOUT_MS          30000
-// Announce the board over mDNS (<OTA_HOSTNAME>.local, network port in IDEs). Useless if
-// the PC is in another subnet: disable with -DOTA_USE_MDNS=false in platformio_override.ini
-#ifndef OTA_USE_MDNS
-#define OTA_USE_MDNS              true
-#endif
 // TCP stack settle time after MQTT disconnect, before deep sleep
 #define GO_SLEEP_SETTLE_MS        20
-// VCC calibration: mV = raw * VCC_CORR_COEFFICIENT + VCC_CORR_OFFSET_MV
-#define VCC_CORR_COEFFICIENT      0.958
-#define VCC_CORR_OFFSET_MV        32.4
 // Adaptive deep sleep: tier N is used while the battery rest voltage (OCV estimate)
 // is >= SLEEP_TIER_MIN_MV[N]; the last tier has no lower limit. A step to a shorter
 // interval needs SLEEP_TIER_HYST_MV more, a step to a longer one happens at once.
@@ -112,9 +104,5 @@
 #define SCL_PIN      2
 #define ONE_WIRE_BUS 1 // TX: no Serial output in this firmware
 #define LIGHT_PIN    3 // RX
-
-// DS18B20 ROM addresses, used in main.cpp
-#define UPPER_WATER_THERMOMETER_ADDR  {0x28, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01}
-#define BOTTOM_WATER_THERMOMETER_ADDR {0x28, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02}
 
 #endif // POOL_THERMOMETER_DEF_H

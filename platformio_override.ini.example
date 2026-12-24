@@ -1,19 +1,32 @@
-[env:esp01_1m_OTA]
-upload_flags =
-    --port=8266
-    --host_port=41000
-    --auth=***
+; Copy to platformio_override.ini (git-ignored) and replace every ***.
+; This file as it is must build: CI copies it unchanged.
+;
+; Values must not contain spaces, quotes, backslashes, "$", "%", ";" or "#": they pass through
+; PlatformIO's interpolation, a command line and a C string. Letters, digits, "-", "_" and "."
+; are safe.
+;
+; The broker login of the device is its slug, "pool-thermometer". Only the password is personal.
 
-[env]
+[override]
+; One value for both the firmware (OTA_PASSWORD) and the upload (--auth).
+ota_password = ***
+; Where "pio run -e esp01_1m_OTA -t upload" finds the device: its address (mDNS is off).
+ota_host = pool-thermometer
+
+; DS18B20_*_ROM: the 64-bit ROM addresses of the two water probes, family code 0x28 first.
 build_flags =
     '-DWIFI_SSID="***"'
-    '-DWIFI_PASSWD="***"'
-    '-DMQTT_SERVER="***"'
-    '-DMQTT_SERVER_PORT=1883'
-    '-DHOSTNAME="***"'
-    '-DMQTT_LOGIN="***"'
+    '-DWIFI_PASSWORD="***"'
+    '-DMQTT_HOST="***"'
+    -DMQTT_PORT=1883
     '-DMQTT_PASSWORD="***"'
-    '-DOTA_HOSTNAME="***"'
-    '-DOTA_PASSWORD="***"'
-;   optional: don't announce the board over mDNS
-;   -DOTA_USE_MDNS=false
+    -DDS18B20_UPPER_ROM=0x28FF000000000001ULL
+    -DDS18B20_BOTTOM_ROM=0x28FF000000000002ULL
+; Optional: calibration of this unit (the defaults are shown).
+;    -DVCC_CORR_COEFFICIENT=1.0
+;    -DVCC_CORR_OFFSET_MV=0.0
+;    -DBOTTOM_WATER_OFFSET_C=0.0
+
+; Optional: the serial port of the USB adapter.
+;[env:esp01_1m_USB]
+;upload_port = COM1

@@ -22,9 +22,10 @@
 #include "ha_discovery.h"
 #include "pool_logic.h"
 #include "rtc_data.h"
+#include "settings.h"
 
 const char ssid[] = WIFI_SSID;
-const char pass[] = WIFI_PASSWD;
+const char pass[] = WIFI_PASSWORD;
 
 WiFiClient espClient;
 PubSubClient mqttClient(espClient);
@@ -34,8 +35,13 @@ DallasTemperature sensors(&oneWire);
 
 Adafruit_BME280 bme280;
 
-static const DeviceAddress upper_water_thermometer = UPPER_WATER_THERMOMETER_ADDR;
-static const DeviceAddress bottom_water_thermometer = BOTTOM_WATER_THERMOMETER_ADDR;
+static DeviceAddress upper_water_thermometer, bottom_water_thermometer;
+
+static void rom_from_u64(uint64_t rom, uint8_t out[8])
+{
+    for (uint8_t i = 0; i < 8; i++)
+        out[i] = rom >> (56 - 8 * i);
+}
 
 ADC_MODE(ADC_VCC);
 
@@ -191,7 +197,7 @@ void apply_actions(const pool::ControlActions &a)
 /**
  * @brief MQTT callback: only the set/light and set/sleep commands are subscribed
  */
-void callback(char *topic, byte *payload, unsigned int length)
+void callback(char *topic, uint8_t *payload, size_t length)
 {
     bool on;
     // Ignore anything but "1"/"0", e.g. an empty payload clearing a retained message
@@ -476,7 +482,7 @@ void update_discovery()
  */
 bool mqtt_connect()
 {
-    if (!mqttClient.connect(HOSTNAME, MQTT_LOGIN, MQTT_PASSWORD,
+    if (!mqttClient.connect("pool-thermometer", "pool-thermometer", MQTT_PASSWORD,
                             MQTT_AVAILABILITY_TOPIC, MQTT_WILL_QOS, MQTT_WILL_RETAIN,
                             MQTT_PAYLOAD_NOT_AVAILABLE))
         return false;
@@ -566,6 +572,8 @@ bool finish_wifi_connect(bool fast, uint32_t started_ms)
 
 void setup()
 {
+    rom_from_u64(DS18B20_UPPER_ROM, upper_water_thermometer);
+    rom_from_u64(DS18B20_BOTTOM_ROM, bottom_water_thermometer);
     read_rtc_data();
     read_battery_at_rest();
     setup_watchdog.once_ms(SETUP_TIMEOUT_MS, setup_timeout);
@@ -574,7 +582,7 @@ void setup()
     digitalWrite(LIGHT_PIN, LOW);
 
     WiFi.mode(WIFI_STA);
-    WiFi.hostname(HOSTNAME); // before begin(), so DHCP sends it
+    WiFi.hostname("pool-thermometer"); // before begin(), so DHCP sends it
     static WiFiEventHandler on_joined = WiFi.onStationModeConnected(
         [](const WiFiEventStationModeConnected &)
         {
@@ -598,9 +606,9 @@ void setup()
     }
 
     // Arduino OTA initializing
-    ArduinoOTA.setHostname(OTA_HOSTNAME);
+    ArduinoOTA.setHostname("pool-thermometer");
     ArduinoOTA.setPassword(OTA_PASSWORD);
-    ArduinoOTA.begin(OTA_USE_MDNS);
+    ArduinoOTA.begin(false);
     ArduinoOTA.onStart([]()
                        { digitalWrite(LIGHT_PIN, LOW); });
 
@@ -616,7 +624,7 @@ void setup()
     const uint32_t wifi_ready_ms = millis();
 #endif
 
-    mqttClient.setServer(MQTT_SERVER, MQTT_SERVER_PORT);
+    mqttClient.setServer(MQTT_HOST, MQTT_PORT);
     mqttClient.setCallback(callback);
 
     if (mqtt_connect())
