@@ -31,29 +31,29 @@ struct Expected
 
 static const Expected EXPECTED[] = {
     {"upper_water_temperature", "sensor", "sensor.pool_monitor_upper_water_temperature", "Upper Water Temperature",
-     "/pool-thermometer/ds18b20/upper-water-temp", "temperature", "°C", "measurement", 1, nullptr, true},
+     "pool-thermometer/ds18b20/upper-water-temp", "temperature", "°C", "measurement", 1, nullptr, true},
     {"bottom_water_temperature", "sensor", "sensor.pool_monitor_bottom_water_temperature", "Bottom Water Temperature",
-     "/pool-thermometer/ds18b20/bottom-water-temp", "temperature", "°C", "measurement", 1, nullptr, true},
+     "pool-thermometer/ds18b20/bottom-water-temp", "temperature", "°C", "measurement", 1, nullptr, true},
     {"air_temperature", "sensor", "sensor.pool_monitor_air_temperature", "Air Temperature",
-     "/pool-thermometer/bme280/temp", "temperature", "°C", "measurement", 1, nullptr, true},
+     "pool-thermometer/bme280/temp", "temperature", "°C", "measurement", 1, nullptr, true},
     {"air_humidity", "sensor", "sensor.pool_monitor_air_humidity", "Air Humidity",
-     "/pool-thermometer/bme280/hum", "humidity", "%", "measurement", 0, nullptr, true},
+     "pool-thermometer/bme280/hum", "humidity", "%", "measurement", 0, nullptr, true},
     {"air_pressure", "sensor", "sensor.pool_monitor_air_pressure", "Air Pressure",
-     "/pool-thermometer/bme280/press", "atmospheric_pressure", "hPa", "measurement", 0, nullptr, true},
+     "pool-thermometer/bme280/press", "atmospheric_pressure", "hPa", "measurement", 0, nullptr, true},
     {"battery_voltage", "sensor", "sensor.pool_monitor_battery_voltage", "Battery Voltage",
-     "/pool-thermometer/vcc", "voltage", "mV", "measurement", 0, "diagnostic", true},
+     "pool-thermometer/vcc", "voltage", "mV", "measurement", 0, "diagnostic", true},
     {"pool_monitor_rssi", "sensor", "sensor.pool_monitor_wi_fi_signal", "Wi-Fi Signal",
-     "/pool-thermometer/rssi", "signal_strength", "dBm", "measurement", 0, "diagnostic", true},
+     "pool-thermometer/rssi", "signal_strength", "dBm", "measurement", 0, "diagnostic", true},
     {"pool_monitor_sleep_time", "sensor", "sensor.pool_monitor_sleep_interval", "Sleep Interval",
-     "/pool-thermometer/sleep_time", "duration", "s", nullptr, 0, "diagnostic", true},
+     "pool-thermometer/sleep_time", "duration", "s", nullptr, 0, "diagnostic", true},
     {"pool_monitor_battery_soc", "sensor", "sensor.pool_monitor_battery_soc", "Battery SoC",
-     "/pool-thermometer/soc", "battery", "%", "measurement", 0, nullptr, true},
+     "pool-thermometer/soc", "battery", "%", "measurement", 0, nullptr, true},
     {"pool_monitor_battery_voltage_rest", "sensor", "sensor.pool_monitor_battery_voltage_rest", "Battery Rest Voltage",
-     "/pool-thermometer/vcc_rest", "voltage", "mV", "measurement", 0, "diagnostic", true},
+     "pool-thermometer/vcc_rest", "voltage", "mV", "measurement", 0, "diagnostic", true},
     {"light", "switch", "switch.pool_monitor_light", "Light",
-     "/pool-thermometer/state/light", nullptr, nullptr, nullptr, -1, nullptr, false},
+     "pool-thermometer/state/light", nullptr, nullptr, nullptr, -1, nullptr, false},
     {"sleep_mode", "switch", "switch.pool_monitor_sleep_mode", "Sleep Mode",
-     "/pool-thermometer/state/sleep", nullptr, nullptr, nullptr, -1, "config", false},
+     "pool-thermometer/state/sleep", nullptr, nullptr, nullptr, -1, "config", false},
 };
 static const size_t EXPECTED_COUNT = sizeof(EXPECTED) / sizeof(EXPECTED[0]);
 
@@ -96,7 +96,7 @@ void test_discovery_device_block()
 
 void test_discovery_availability()
 {
-    TEST_ASSERT_EQUAL_STRING("/pool-thermometer/availability", doc["avty_t"].as<const char *>());
+    TEST_ASSERT_EQUAL_STRING("pool-thermometer/availability", doc["avty_t"].as<const char *>());
     TEST_ASSERT_EQUAL_STRING("online", doc["pl_avail"].as<const char *>());
     TEST_ASSERT_EQUAL_STRING("offline", doc["pl_not_avail"].as<const char *>());
 }
@@ -147,7 +147,7 @@ void test_discovery_expire_after_covers_longest_sleep()
 void test_discovery_switches()
 {
     const char *ids[] = {"light", "sleep_mode"};
-    const char *cmd[] = {"/pool-thermometer/set/light", "/pool-thermometer/set/sleep"};
+    const char *cmd[] = {"pool-thermometer/set/light", "pool-thermometer/set/sleep"};
     for (int i = 0; i < 2; i++)
     {
         JsonObjectConst c = doc["cmps"][ids[i]];
