@@ -10,7 +10,8 @@
 [override]
 ; One value for both the firmware (OTA_PASSWORD) and the upload (--auth).
 ota_password = ***
-; Where "pio run -e esp01_1m_OTA -t upload" finds the device: its address (mDNS is off).
+; Where "pio run -e esp01_1m_OTA -t upload" finds the device: its IP address, or a name that your
+; router resolves (mDNS is off).
 ota_host = pool-thermometer
 
 ; DS18B20_*_ROM: the 64-bit ROM addresses of the two water probes, family code 0x28 first.

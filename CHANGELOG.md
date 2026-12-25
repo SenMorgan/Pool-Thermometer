@@ -22,6 +22,9 @@ Assistant contract is a new major version.
 - Broker timeouts: 2 s for the connection (was 5 s), 3 s for the answer (was 15 s).
 - OTA listens only while the board is held awake, without mDNS.
 - The offset of the bottom probe is applied in the firmware, not in Home Assistant.
+- A failed reading is `unknown` at once; 1.3.0 kept the last value until it expired.
+- The two switches show the new state at once, before the sleeping device has confirmed it.
+- Entity names use sentence case, "Battery SoC" is "Battery"; the sleep interval is not retained.
 
 ### Removed
 - The availability topic and the last will. Sensors expire 1860 s after the last message.
@@ -33,15 +36,24 @@ Assistant contract is a new major version.
 ### Contract / migration
 - Topics: the values are in `pool-thermometer/state`. Commands `set/light` and `set/sleep` with
   `1`/`0` become `light/set` and `sleep_mode/set` with `ON`/`OFF`; states `state/light` and
-  `state/sleep` become `light/state` and `sleep_mode/state`. The old retained topics can be deleted.
+  `state/sleep` become `light/state` and `sleep_mode/state`. Old retained topics to delete afterwards,
+  all under `pool-thermometer/`: `availability`, `sleep_time`, `set/light`, `set/sleep`, `state/light`,
+  `state/sleep`.
 - The discovery topic, the device id and every `unique_id` change; all twelve entity ids are kept.
-  Remove the old device (empty retained message on `homeassistant/device/pool_monitor/config`)
-  before the first start of 2.0.0, or the new entities get the suffix `_2`.
+  Hold the board awake, remove the old device (empty retained message on
+  `homeassistant/device/pool_monitor/config`) and upload at once: 1.3.0 announces itself again on later
+  wakes, and the new entities then get the suffix `_2`.
 - The area has to be assigned again. The signal strength entity is disabled by default.
 - The broker login is the slug, `pool-thermometer`; it must exist before the update.
 - Settings: the override file has an `[override]` section with `ota_password` and `ota_host`, and
   also holds the probe addresses, the voltage calibration and the bottom probe offset
   (`platformio_override.ini.example`).
+- Renamed settings: `WIFI_PASSWD` is `WIFI_PASSWORD`, `MQTT_SERVER` is `MQTT_HOST`, `MQTT_SERVER_PORT`
+  is `MQTT_PORT`. `MQTT_LOGIN`, `HOSTNAME`, `OTA_HOSTNAME` and `OTA_USE_MDNS` are gone. A probe address
+  is one number, `0x28...ULL`.
+- **No build error warns about these two:** the voltage calibration and the bottom probe offset now
+  default to none. For the readings of 1.3.0 set `VCC_CORR_COEFFICIENT=0.958`, `VCC_CORR_OFFSET_MV=32.4`
+  and `BOTTOM_WATER_OFFSET_C=-0.33`.
 
 ## [1.3.0]
 Fast WiFi connect with the access point and the address of the previous wake.
