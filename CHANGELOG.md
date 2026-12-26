@@ -15,7 +15,7 @@ Assistant contract is a new major version.
 - Host tests of whole wake cycles, Home Assistant contract tests, CI.
 
 ### Changed
-- Built on `ha-device-kit` 1.0.0 and PubSubClient3 3.3.2.
+- Built on `HA-Device-Kit` 1.0.0 and PubSubClient3 3.3.2.
 - All values are in one JSON document: two messages per wake instead of thirteen.
 - The board sleeps as soon as the retained commands have arrived instead of always waiting 2 s.
 - Discovery is published once a day instead of every 50 wakes.

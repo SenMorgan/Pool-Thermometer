@@ -41,7 +41,7 @@ An image must stay below ~380 kB, or the next one doesn't fit next to it.
 ```
 pio test -e native
 ```
-runs the logic, whole simulated wake cycles and the discovery document on the PC. A host GCC compiler is needed (e.g. [WinLibs](https://winlibs.com/) on Windows). The contract tests in `contract/` run the discovery document through a real Home Assistant in Docker, see `ha-device-kit`.
+runs the logic, whole simulated wake cycles and the discovery document on the PC. A host GCC compiler is needed (e.g. [WinLibs](https://winlibs.com/) on Windows). The contract tests in `contract/` run the discovery document through a real Home Assistant in Docker, see `HA-Device-Kit`.
 
 ### Notes
 - Serial output is not available: the TX and RX pins are used for OneWire and the light.
@@ -141,7 +141,7 @@ The device announces itself via [MQTT discovery](https://www.home-assistant.io/i
 9. 24 hours without unexplained `unavailable`.
 
 ## Dependencies
-Installed by PlatformIO, pinned in `platformio.ini`: espressif8266 4.2.1, ha-device-kit 1.0.0, PubSubClient3 3.3.2, OneWire 2.3.7, DallasTemperature 3.11.0, Adafruit BME280 Library 2.2.2, Adafruit BusIO 1.17.4, Adafruit Unified Sensor 1.2.0.
+Installed by PlatformIO, pinned in `platformio.ini`: espressif8266 4.2.1, HA-Device-Kit 1.0.0, PubSubClient3 3.3.2, OneWire 2.3.7, DallasTemperature 3.11.0, Adafruit BME280 Library 2.2.2, Adafruit BusIO 1.17.4, Adafruit Unified Sensor 1.2.0.
 
 ## Copyright
 Copyright (c) 2021 Sen Morgan. Licensed under the MIT license, see LICENSE.md

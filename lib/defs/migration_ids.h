@@ -4,7 +4,7 @@
  *
  * Permanent: Home Assistant applies def_ent_id again whenever a deleted device is announced
  * again, so removing a line later would silently rename the entity (docs/EXPERIMENTS.md e9 of
- * ha-device-kit). The leading comma is required by the kit's HA_OID() macro.
+ * HA-Device-Kit). The leading comma is required by the kit's HA_OID() macro.
  */
 
 #ifndef POOL_THERMOMETER_MIGRATION_IDS_H

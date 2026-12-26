@@ -1,7 +1,7 @@
 /**
  * @file rtc_data.h
  * @brief Data kept in RTC user memory across deep sleep. It survives deep sleep and a reset, not a
- * power loss. Blocks 126-127 belong to the crash mark of ha-device-kit.
+ * power loss. Blocks 126-127 belong to the crash mark of HA-Device-Kit.
  */
 
 #ifndef POOL_THERMOMETER_RTC_DATA_H

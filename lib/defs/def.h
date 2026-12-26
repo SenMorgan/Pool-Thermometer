@@ -12,7 +12,7 @@
 
 // Macros only: this header is also included by the native host tests
 
-// Identity (ha-device-kit). A second unit overrides the first two in platformio_override.ini
+// Identity (HA-Device-Kit). A second unit overrides the first two in platformio_override.ini
 #ifndef HAKIT_SLUG
 #define HAKIT_SLUG      "pool-thermometer" // topic root, host name, MQTT client id and login
 #define HAKIT_DEVICE_ID "pool_thermometer"
