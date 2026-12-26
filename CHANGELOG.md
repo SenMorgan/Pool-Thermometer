@@ -3,11 +3,11 @@
 Format: [Keep a Changelog](https://keepachangelog.com/). Versions: semantic; a change of the Home
 Assistant contract is a new major version.
 
-## [2.0.0] - unreleased
+## [2.0.0] - 2026-12-26
 
 ### Added
 - Entities: awake time of the previous wake, restart reason, sensor status.
-- OTA window of 60 s after a power-on, a reset or an update, and a rare one when WiFi works but the
+- OTA window of 60 s after a power-on, a reset or an update (not on a nearly empty battery), and a rare one when WiFi works but the
   broker doesn't: a way back into a board that doesn't obey commands.
 - Crash guard: after three boots in a row that crash or hang, the board only opens an OTA window or
   sleeps 10 minutes, and tries the normal way again after every sleep.
@@ -55,5 +55,5 @@ Assistant contract is a new major version.
   default to none. For the readings of 1.3.0 set `VCC_CORR_COEFFICIENT=0.958`, `VCC_CORR_OFFSET_MV=32.4`
   and `BOTTOM_WATER_OFFSET_C=-0.33`.
 
-## [1.3.0]
+## [1.3.0] - 2026-12-24
 Fast WiFi connect with the access point and the address of the previous wake.
