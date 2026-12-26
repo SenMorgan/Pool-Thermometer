@@ -19,14 +19,14 @@ build_flags =
     '-DWIFI_SSID="***"'
     '-DWIFI_PASSWORD="***"'
     '-DMQTT_HOST="***"'
-    -DMQTT_PORT=1883
+    '-DMQTT_PORT=1883'
     '-DMQTT_PASSWORD="***"'
-    -DDS18B20_UPPER_ROM=0x28FF000000000001ULL
-    -DDS18B20_BOTTOM_ROM=0x28FF000000000002ULL
+    '-DDS18B20_UPPER_ROM=0x28FF000000000001ULL'
+    '-DDS18B20_BOTTOM_ROM=0x28FF000000000002ULL'
 ; Optional: calibration of this unit (the defaults are shown).
-;    -DVCC_CORR_COEFFICIENT=1.0
-;    -DVCC_CORR_OFFSET_MV=0.0
-;    -DBOTTOM_WATER_OFFSET_C=0.0
+;    '-DVCC_CORR_COEFFICIENT=1.0'
+;    '-DVCC_CORR_OFFSET_MV=0.0'
+;    '-DBOTTOM_WATER_OFFSET_C=0.0'
 
 ; Optional: the serial port of the USB adapter.
 ;[env:esp01_1m_USB]
